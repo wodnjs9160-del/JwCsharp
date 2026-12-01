@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 760" width="1120" height="760" font-family="'Segoe UI', 'Malgun Gothic', Arial, sans-serif">
+  <defs>
+    <style>
+      .title-text { font-size: 20px; font-weight: 700; fill: #1e293b; }
+      .subtitle-text { font-size: 13px; fill: #64748b; }
+      .class-name { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .stereotype { font-size: 11px; font-style: italic; fill: #e2e8f0; }
+      .attr-text { font-size: 12px; fill: #1e293b; font-family: 'Consolas', 'Courier New', monospace; }
+      .method-text { font-size: 12px; fill: #0f172a; font-family: 'Consolas', 'Courier New', monospace; }
+      .note-text { font-size: 12px; fill: #334155; }
+      .note-bold { font-size: 12px; font-weight: 700; fill: #92400e; }
+      .rel-label { font-size: 11px; font-weight: 600; fill: #475569; }
+    </style>
+
+    <marker id="arrow-open" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 2 L 10 6 L 1 10 z" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    </marker>
+    <marker id="arrow-solid" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 1 2 L 10 6 L 1 10 z" fill="#334155" />
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 2 2 L 10 6 L 2 10" fill="none" stroke="#475569" stroke-width="1.5" />
+    </marker>
+    <marker id="diamond-agg" viewBox="0 0 16 12" refX="1" refY="6" markerWidth="12" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 6 L 8 1.5 L 15 6 L 8 10.5 z" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1120" height="760" fill="#f8fafc" rx="12" />
+
+  <text x="36" y="38" class="title-text">DeltaTime 기반 쿠키런 게임 — 클래스 다이어그램</text>
+  <text x="36" y="58" class="subtitle-text">객체지향 구조(상속 · 다형성 · DeltaTime 동기화) 및 회복·방해물 상호작용 설계</text>
+  <line x1="36" y1="72" x2="1084" y2="72" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- 1. GameEngine -->
+  <g transform="translate(36, 96)">
+    <rect x="0" y="0" width="310" height="225" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.8" />
+    <path d="M 0 8 Q 0 0 8 0 L 302 0 Q 310 0 310 8 L 310 36 L 0 36 Z" fill="#2563eb" />
+    <text x="155" y="23" text-anchor="middle" class="class-name">GameEngine</text>
+
+    <text x="12" y="56" class="attr-text">- cookie: Cookie</text>
+    <text x="12" y="74" class="attr-text">- obstacles: List&lt;Obstacle&gt;</text>
+    <text x="12" y="92" class="attr-text">- jellies: List&lt;RecoveryJelly&gt;</text>
+    <text x="12" y="110" class="attr-text">- last_time: float</text>
+    <text x="12" y="128" class="attr-text">- delta_time: float</text>
+
+    <line x1="0" y1="140" x2="310" y2="140" stroke="#cbd5e1" stroke-width="1" />
+
+    <text x="12" y="160" class="method-text">+ calculate_delta_time(): float</text>
+    <text x="12" y="178" class="method-text">+ update_all(dt: float): void</text>
+    <text x="12" y="196" class="method-text">+ check_collisions(): void</text>
+    <text x="12" y="214" class="method-text">+ run_frame(): float</text>
+  </g>
+
+  <!-- 2. Cookie -->
+  <g transform="translate(415, 96)">
+    <rect x="0" y="0" width="335" height="265" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="1.8" />
+    <path d="M 0 8 Q 0 0 8 0 L 327 0 Q 335 0 335 8 L 335 36 L 0 36 Z" fill="#0d9488" />
+    <text x="167.5" y="23" text-anchor="middle" class="class-name">Cookie</text>
+
+    <text x="12" y="56" class="attr-text">+ name: str</text>
+    <text x="12" y="74" class="attr-text">+ base_speed: float (px/sec)</text>
+    <text x="12" y="92" class="attr-text">+ max_hp: float</text>
+    <text x="12" y="110" class="attr-text">+ current_hp: float</text>
+    <text x="12" y="128" class="attr-text">+ x: float, y: float</text>
+    <text x="12" y="146" class="attr-text">+ is_jumping: bool, is_sliding: bool</text>
+    <text x="12" y="164" class="attr-text">+ is_alive: bool</text>
+
+    <line x1="0" y1="176" x2="335" y2="176" stroke="#cbd5e1" stroke-width="1" />
+
+    <text x="12" y="196" class="method-text">+ update(delta_time: float): void</text>
+    <text x="12" y="214" class="method-text">+ heal(amount: float): void</text>
+    <text x="12" y="232" class="method-text">+ decrease_hp(amount: float): void</text>
+    <text x="12" y="250" class="method-text">+ fall_to_death(): void</text>
+  </g>
+
+  <!-- 3. RecoveryJelly -->
+  <g transform="translate(815, 96)">
+    <rect x="0" y="0" width="270" height="190" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8" />
+    <path d="M 0 8 Q 0 0 8 0 L 262 0 Q 270 0 270 8 L 270 36 L 0 36 Z" fill="#16a34a" />
+    <text x="135" y="23" text-anchor="middle" class="class-name">RecoveryJelly</text>
+
+    <text x="12" y="56" class="attr-text">+ x: float, y: float</text>
+    <text x="12" y="74" class="attr-text">+ heal_amount: float</text>
+    <text x="12" y="92" class="attr-text">+ is_collected: bool</text>
+
+    <line x1="0" y1="106" x2="270" y2="106" stroke="#cbd5e1" stroke-width="1" />
+
+    <text x="12" y="128" class="method-text">+ on_collect(cookie: Cookie): void</text>
+  </g>
+
+  <!-- DeltaTime Note -->
+  <g transform="translate(36, 355)">
+    <rect x="0" y="0" width="310" height="105" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" />
+    <polygon points="292,0 310,0 310,18" fill="#f59e0b" opacity="0.35" />
+    <text x="14" y="24" class="note-bold">DeltaTime 핵심 규칙</text>
+    <text x="14" y="45" class="note-text">dt = current_time - last_time</text>
+    <text x="14" y="65" class="note-text">이동량 = base_speed * dt</text>
+    <text x="14" y="87" class="note-text" fill="#78350f">※ FPS가 달라도 초당 이동 거리는 동일</text>
+  </g>
+
+  <!-- 4. Obstacle (Abstract) -->
+  <g transform="translate(415, 415)">
+    <rect x="0" y="0" width="335" height="145" rx="8" fill="#ffffff" stroke="#dc2626" stroke-width="1.8" />
+    <path d="M 0 8 Q 0 0 8 0 L 327 0 Q 335 0 335 8 L 335 44 L 0 44 Z" fill="#dc2626" />
+    <text x="167.5" y="16" text-anchor="middle" class="stereotype">&lt;&lt;abstract&gt;&gt;</text>
+    <text x="167.5" y="35" text-anchor="middle" class="class-name">Obstacle</text>
+
+    <text x="12" y="64" class="attr-text">+ x: float, y: float</text>
+    <text x="12" y="82" class="attr-text">+ width: float, height: float</text>
+
+    <line x1="0" y1="96" x2="335" y2="96" stroke="#cbd5e1" stroke-width="1" />
+
+    <text x="12" y="118" class="method-text" font-style="italic">+ update(delta_time: float): void</text>
+    <text x="12" y="136" class="method-text" font-style="italic">+ on_collide(cookie: Cookie): void</text>
+  </g>
+
+  <!-- 5. Subclasses of Obstacle -->
+  <g transform="translate(36, 610)">
+    <rect x="0" y="0" width="325" height="125" rx="8" fill="#ffffff" stroke="#ea580c" stroke-width="1.6" />
+    <path d="M 0 8 Q 0 0 8 0 L 317 0 Q 325 0 325 8 L 325 34 L 0 34 Z" fill="#ea580c" />
+    <text x="162.5" y="22" text-anchor="middle" class="class-name">FlyingTrap (공중 함정)</text>
+    <text x="12" y="54" class="attr-text">+ damage: float, fly_speed: float</text>
+    <line x1="0" y1="66" x2="325" y2="66" stroke="#cbd5e1" stroke-width="1" />
+    <text x="12" y="86" class="method-text">+ update(delta_time: float): void</text>
+    <text x="12" y="106" class="method-text">+ on_collide(cookie: Cookie): void</text>
+  </g>
+
+  <g transform="translate(415, 610)">
+    <rect x="0" y="0" width="325" height="125" rx="8" fill="#ffffff" stroke="#ea580c" stroke-width="1.6" />
+    <path d="M 0 8 Q 0 0 8 0 L 317 0 Q 325 0 325 8 L 325 34 L 0 34 Z" fill="#ea580c" />
+    <text x="162.5" y="22" text-anchor="middle" class="class-name">SpikeTrap (가시 함정)</text>
+    <text x="12" y="54" class="attr-text">+ damage: float</text>
+    <line x1="0" y1="66" x2="325" y2="66" stroke="#cbd5e1" stroke-width="1" />
+    <text x="12" y="86" class="method-text">+ update(delta_time: float): void</text>
+    <text x="12" y="106" class="method-text">+ on_collide(cookie: Cookie): void</text>
+  </g>
+
+  <g transform="translate(760, 610)">
+    <rect x="0" y="0" width="325" height="125" rx="8" fill="#ffffff" stroke="#ea580c" stroke-width="1.6" />
+    <path d="M 0 8 Q 0 0 8 0 L 317 0 Q 325 0 325 8 L 325 34 L 0 34 Z" fill="#ea580c" />
+    <text x="162.5" y="22" text-anchor="middle" class="class-name">Pitfall (낙사 구역)</text>
+    <text x="12" y="54" class="attr-text">+ pit_width: float</text>
+    <line x1="0" y1="66" x2="325" y2="66" stroke="#cbd5e1" stroke-width="1" />
+    <text x="12" y="86" class="method-text">+ update(delta_time: float): void</text>
+    <text x="12" y="106" class="method-text">+ on_collide(cookie: Cookie): void</text>
+  </g>
+
+  <!-- Relationships -->
+  <!-- GameEngine to Cookie -->
+  <line x1="346" y1="185" x2="415" y2="185" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow-solid)" />
+  <text x="380" y="176" text-anchor="middle" class="rel-label">관리 (1)</text>
+
+  <!-- GameEngine aggregation Obstacle -->
+  <polyline points="191,321 191,487 415,487" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#diamond-agg)" marker-end="url(#arrow-solid)" />
+  <text x="365" y="479" text-anchor="middle" class="rel-label">보유 (0..*)</text>
+
+  <!-- GameEngine aggregation RecoveryJelly -->
+  <polyline points="346,115 380,115 380,82 782,82 782,135 815,135" fill="none" stroke="#334155" stroke-width="1.6" marker-start="url(#diamond-agg)" marker-end="url(#arrow-solid)" />
+  <text x="582" y="75" text-anchor="middle" class="rel-label">보유 (0..*)</text>
+
+  <!-- Obstacle dependency Cookie -->
+  <line x1="582" y1="415" x2="582" y2="361" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-dashed)" />
+  <text x="630" y="392" text-anchor="middle" class="rel-label">피해 / 낙사</text>
+
+  <!-- RecoveryJelly dependency Cookie -->
+  <line x1="815" y1="235" x2="750" y2="235" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-dashed)" />
+  <text x="782" y="226" text-anchor="middle" class="rel-label">체력 회복</text>
+
+  <!-- Inheritance lines -->
+  <line x1="582" y1="560" x2="582" y2="585" stroke="#334155" stroke-width="1.6" />
+  <line x1="198" y1="585" x2="922" y2="585" stroke="#334155" stroke-width="1.6" />
+  <line x1="198" y1="585" x2="198" y2="610" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow-open)" />
+  <line x1="582" y1="585" x2="582" y2="610" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow-open)" />
+  <line x1="922" y1="585" x2="922" y2="610" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow-open)" />
+  <text x="640" y="579" text-anchor="middle" class="rel-label">상속 (Generalization)</text>
+</svg>

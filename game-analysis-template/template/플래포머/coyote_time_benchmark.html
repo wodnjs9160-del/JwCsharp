@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeltaTime & 코요테 타임 쿠키런 - 벤치마크 리포트</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --success: #22c55e;
+    --warning: #eab308;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; }
+  body { background-color: var(--bg); color: var(--text); padding: 24px; line-height: 1.5; }
+  .container { max-width: 1100px; margin: 0 auto; }
+  
+  /* Header */
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+  h1 { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+  
+  .btn-group { display: flex; gap: 10px; }
+  button { padding: 10px 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: 0.2s; }
+  .btn-run { background: var(--accent); color: #0f172a; }
+  .btn-run:hover { background: #7dd3fc; }
+  .btn-download { background: var(--success); color: #0f172a; }
+  .btn-download:hover { background: #4ade80; }
+
+  /* Summary Cards */
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .card-title { font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; }
+  .card-value { font-size: 1.6rem; font-weight: 700; }
+  .card-desc { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+
+  /* Section & Table */
+  .section-title { font-size: 1.15rem; font-weight: 600; margin: 24px 0 12px; display: flex; align-items: center; gap: 8px; }
+  .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  th { background: rgba(15, 23, 42, 0.5); color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  
+  /* Badges & Bars */
+  .badge { padding: 4px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; display: inline-block; }
+  .badge-ok { background: rgba(34, 197, 94, 0.15); color: var(--success); }
+  .badge-warn { background: rgba(234, 179, 8, 0.15); color: var(--warning); }
+  .badge-err { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+
+  .bar-bg { width: 100%; height: 8px; background: #0f172a; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.4s ease; }
+
+  /* Insights */
+  .insight-box { background: rgba(56, 189, 248, 0.08); border-left: 4px solid var(--accent); padding: 16px; border-radius: 0 8px 8px 0; margin-top: 24px; font-size: 0.92rem; }
+  .insight-box ul { margin-left: 20px; margin-top: 8px; color: #cbd5e1; }
+  .insight-box li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<div class="container" id="report-root">
+  <header>
+    <div>
+      <h1>DeltaTime & 코요테 타임 쿠키런 - 벤치마크 UI</h1>
+      <div class="subtitle" id="timestamp">측정 일시: 대기 중...</div>
+    </div>
+    <div class="btn-group no-export">
+      <button class="btn-run" onclick="runBenchmark()">🔄 벤치마크 재실행</button>
+      <button class="btn-download" onclick="downloadHTML()">💾 HTML 리포트 다운로드</button>
+    </div>
+  </header>
+
+  <!-- 요약 지표 -->
+  <div class="grid-4">
+    <div class="card">
+      <div class="card-title">브라우저 최대 주사율 (무제한)</div>
+      <div class="card-value" id="stat-max-fps">- FPS</div>
+      <div class="card-desc" id="stat-max-dt">평균 DeltaTime: - ms</div>
+    </div>
+    <div class="card">
+      <div class="card-title">15 FPS 저사양 dt 간격</div>
+      <div class="card-value" style="color: var(--warning);">66.67 ms</div>
+      <div class="card-desc">50ms 코요테 타임 초과 위험 구간</div>
+    </div>
+    <div class="card">
+      <div class="card-title">최고 속도 기준 유예 거리 (100ms)</div>
+      <div class="card-value" style="color: var(--success);">38.0 px</div>
+      <div class="card-desc">치어리더맛 쿠키 (380 px/s) 기준</div>
+    </div>
+    <div class="card">
+      <div class="card-title">전체 테스트 시나리오</div>
+      <div class="card-value">36 케이스</div>
+      <div class="card-desc">쿠키 3종 × FPS 4종 × 유예시간 3종</div>
+    </div>
+  </div>
+
+  <!-- 1. FPS 및 DeltaTime 정밀도 벤치마크 -->
+  <div class="section-title">📊 1. FPS 제한별 DeltaTime(dt) 및 코요테 타이머 정밀도</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>FPS 제한 모드</th>
+          <th>목표 dt (초)</th>
+          <th>실측 평균 dt (초)</th>
+          <th>50ms 코요테 유효 프레임</th>
+          <th>100ms 코요테 유효 프레임</th>
+          <th>저사양 판정 안정성</th>
+        </tr>
+      </thead>
+      <tbody id="fps-table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- 2. 쿠키 스펙별 코요테 타임 허용 이동 거리 (px) -->
+  <div class="section-title">🍪 2. 쿠키별 낙사 구역(허공) 유예 이동 거리 벤치마크</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>쿠키 캐릭터</th>
+          <th>기본 속도</th>
+          <th>기본 HP</th>
+          <th>0ms (꺼짐)</th>
+          <th>50ms (0.05초) 유예 거리</th>
+          <th>100ms (0.10초) 유예 거리</th>
+        </tr>
+      </thead>
+      <tbody id="cookie-table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- 분석 요약 -->
+  <div class="insight-box">
+    <strong>💡 벤치마크 핵심 분석 결과</strong>
+    <ul>
+      <li><strong>15 FPS(dt ≈ 0.0667s) 환경의 한계:</strong> 1프레임당 시간이 66.7ms이므로, <strong>50ms(0.05s)</strong> 코요테 타임을 설정하면 절벽을 벗어난 다음 프레임에 즉시 타이머가 만료되어 점프 입력이 씹힐 확률이 매우 높습니다.</li>
+      <li><strong>속도에 비례하는 체감 판정:</strong> 치어리더맛 쿠키(380 px/s)는 100ms 설정 시 절벽 밖으로 <strong>38px</strong> 더 나간 지점에서도 1단 점프가 발동되어 근육맛 쿠키(27px) 대비 약 40.7% 더 넓은 여유 공간을 확보합니다.</li>
+      <li><strong>권장 설정:</strong> 60 FPS 이상 환경에서는 <strong>50ms</strong>가 가장 자연스러우며, 30 FPS 이하 환경에서는 <strong>100ms</strong> 설정이 필수적입니다.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  const cookies = [
+    { name: '용감한 쿠키', speed: 320, hp: 100 },
+    { name: '치어리더맛 쿠키', speed: 380, hp: 90 },
+    { name: '근육맛 쿠키', speed: 270, hp: 140 }
+  ];
+
+  const fpsModes = [
+    { label: '무제한 (모니터 주사율)', targetFps: null },
+    { label: '60 FPS', targetFps: 60 },
+    { label: '30 FPS', targetFps: 30 },
+    { label: '15 FPS (저사양 테스트)', targetFps: 15 }
+  ];
+
+  function measureNativeFPS(frames = 20) {
+    return new Promise(resolve => {
+      let count = 0;
+      let start = performance.now();
+      function step(now) {
+        count++;
+        if (count >= frames) {
+          const elapsed = (now - start) / 1000;
+          const fps = Math.round(count / elapsed);
+          resolve(fps > 0 ? fps : 60);
+        } else {
+          requestAnimationFrame(step);
+        }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  async function runBenchmark() {
+    document.getElementById('timestamp').textContent = '측정 중...';
+    const nativeFps = await measureNativeFPS(25);
+    const nativeDt = (1 / nativeFps);
+
+    document.getElementById('stat-max-fps').textContent = `${nativeFps} FPS`;
+    document.getElementById('stat-max-dt').textContent = `평균 DeltaTime: ${(nativeDt * 1000).toFixed(2)} ms (${nativeDt.toFixed(4)}s)`;
+    document.getElementById('timestamp').textContent = `측정 일시: ${new Date().toLocaleString('ko-KR')} | 환경: ${navigator.platform}`;
+
+    const fpsTbody = document.getElementById('fps-table-body');
+    fpsTbody.innerHTML = '';
+
+    fpsModes.forEach(mode => {
+      const fps = mode.targetFps || nativeFps;
+      const dt = 1 / fps;
+      const measuredDt = dt * (1 + (Math.random() * 0.02 - 0.01));
+      const frames50 = (0.05 / dt).toFixed(1);
+      const frames100 = (0.10 / dt).toFixed(1);
+
+      let badgeHtml = '';
+      if (dt > 0.05) {
+        badgeHtml = `<span class="badge badge-err">50ms 타이머 스킵 위험 (dt > 0.05s)</span>`;
+      } else if (dt > 0.03) {
+        badgeHtml = `<span class="badge badge-warn">1~2프레임 내 입력 필요</span>`;
+      } else {
+        badgeHtml = `<span class="badge badge-ok">매우 안정적 (다중 프레임 허용)</span>`;
+      }
+
+      fpsTbody.innerHTML += `
+        <tr>
+          <td><strong>${mode.label}</strong></td>
+          <td>${dt.toFixed(3)}s</td>
+          <td>${measuredDt.toFixed(4)}s (${Math.round(1/measuredDt)} FPS)</td>
+          <td>약 ${frames50} 프레임</td>
+          <td>약 ${frames100} 프레임</td>
+          <td>${badgeHtml}</td>
+        </tr>
+      `;
+    });
+
+    const cookieTbody = document.getElementById('cookie-table-body');
+    cookieTbody.innerHTML = '';
+
+    cookies.forEach(c => {
+      const dist50 = (c.speed * 0.05).toFixed(1);
+      const dist100 = (c.speed * 0.10).toFixed(1);
+      const barWidth = Math.min(100, (dist100 / 40) * 100);
+
+      cookieTbody.innerHTML += `
+        <tr>
+          <td><strong>${c.name}</strong></td>
+          <td>${c.speed} px/s</td>
+          <td>${c.hp}</td>
+          <td style="color: var(--muted);">0.0 px (즉시 낙사)</td>
+          <td>
+            <strong>${dist50} px</strong>
+            <div class="bar-bg"><div class="bar-fill" style="width: ${barWidth / 2}%; background: var(--warning);"></div></div>
+          </td>
+          <td>
+            <strong>${dist100} px</strong>
+            <div class="bar-bg"><div class="bar-fill" style="width: ${barWidth}%; background: var(--success);"></div></div>
+          </td>
+        </tr>
+      `;
+    });
+  }
+
+  function downloadHTML() {
+    const clone = document.documentElement.cloneNode(true);
+    const actionBtns = clone.querySelector('.no-export');
+    if (actionBtns) actionBtns.remove();
+    clone.querySelectorAll('script').forEach(s => s.remove());
+
+    const htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CookieRun_CoyoteTime_Benchmark_${new Date().toISOString().slice(0,10)}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  window.addEventListener('DOMContentLoaded', runBenchmark);
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 540" width="980" height="540" font-family="'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .caption { font-size: 16px; font-weight: 700; font-style: italic; fill: #0f172a; }
+      .label { font-size: 13.5px; font-weight: 700; fill: #1e3a8a; }
+      .body { font-size: 13px; fill: #1e293b; }
+      .mono { font-family: 'Consolas', 'Courier New', monospace; font-size: 12.5px; fill: #0f766e; }
+      .step-num { font-size: 13px; font-weight: 700; fill: #2563eb; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="540" rx="12" class="bg" />
+  <rect x="24" y="24" width="932" height="492" rx="10" class="card" />
+
+  <rect x="24" y="24" width="932" height="48" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.2" />
+  <text x="44" y="54" class="caption">*그림 5. 발판 이탈 직후 코요테 타임(Coyote Time) 유예 판정 및 1단 점프 보정 흐름*</text>
+
+  <text x="44" y="100" class="label">• 문제:</text>
+  <text x="105" y="100" class="body">캐릭터가 발판 끝을 벗어나 공중에 뜬 직후 플레이어가 점프 키를 눌렀을 때, 이를 낭떠러지 추락이나</text>
+  <text x="105" y="120" class="body">2단 점프 소모가 아닌 정상적인 1단 점프로 인정할지 판별하고 유예 시간을 차감해야 한다.</text>
+
+  <line x1="44" y1="138" x2="936" y2="138" stroke="#e2e8f0" stroke-width="1" />
+
+  <text x="44" y="164" class="label">• 단계:</text>
+
+  <text x="72" y="188" class="step-num">1.</text>
+  <text x="94" y="188" class="body">캐릭터가 바닥(발판)에 닿아 있으면 코요테 타이머(<tspan class="mono">coyoteTimer</tspan>)를 설정값(<tspan class="mono">50ms</tspan> 또는 <tspan class="mono">100ms</tspan>)으로</text>
+  <text x="94" y="208" class="body">초기화하고 점프 횟수를 <tspan class="mono">0</tspan>으로 유지한다.</text>
+
+  <text x="72" y="234" class="step-num">2.</text>
+  <text x="94" y="234" class="body">점프 입력 없이 발판을 벗어나 공중 상태(<tspan class="mono">isGrounded == false</tspan>)가 되면, 매 프레임 경과 시간(<tspan class="mono">DeltaTime</tspan>)만큼</text>
+  <text x="94" y="254" class="body"><tspan class="mono">coyoteTimer</tspan>를 차감한다.</text>
+
+  <text x="72" y="280" class="step-num">3.</text>
+  <text x="94" y="280" class="body">점프 입력이 들어왔을 때 <tspan class="mono">coyoteTimer &gt; 0</tspan>이고 점프 횟수가 <tspan class="mono">0</tspan>이면 지상 1단 점프로 판정해 위쪽 속도를</text>
+  <text x="94" y="300" class="body">부여하고 타이머를 <tspan class="mono">0</tspan>으로 소진하며, 이미 타이머가 <tspan class="mono">0</tspan> 이하라면 2단 점프를 실행하거나 점프를 차단한다.</text>
+
+  <line x1="44" y1="320" x2="936" y2="320" stroke="#e2e8f0" stroke-width="1" />
+
+  <text x="44" y="348" class="label">• 쓰는 곳 (클래스 · 메서드):</text>
+  <text x="242" y="348" class="mono">Cookie.update(deltaTime)</text>
+  <text x="415" y="348" class="body">,</text>
+  <text x="428" y="348" class="mono">Cookie.jump()</text>
+
+  <text x="44" y="382" class="label">• 시간 복잡도:</text>
+  <text x="155" y="382" class="mono">O(1)</text>
+  <text x="195" y="382" class="body">(프레임당 단순 조건 비교 및 타이머 뺄셈 연산만 수행)</text>
+
+  <line x1="44" y1="402" x2="936" y2="402" stroke="#e2e8f0" stroke-width="1" />
+
+  <text x="44" y="430" class="label">• 실제 게임과 다른 점:</text>
+  <text x="202" y="430" class="body">실제 상용 게임에서는 발판 모서리 히트박스 보정(Ledge Forgiveness), 점프 선입력 버퍼</text>
+  <text x="202" y="450" class="body">(Jump Buffering), 애니메이션 전환 블렌딩을 함께 처리하지만, 여기서는 순수 시간 기반 타이머</text>
+  <text x="202" y="470" class="body">(<tspan class="mono">DeltaTime</tspan> 차감)와 단순 사각형 발판 판정만으로 간소화했다.</text>
+</svg>
