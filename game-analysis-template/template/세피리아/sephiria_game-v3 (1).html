@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>세피리아 (Sephiria) - 로그라이크 액션 RPG</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #0f1117;
+    color: #e2e8f0;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    position: relative;
+    width: 900px;
+    height: 620px;
+    background: #1a1d26;
+    border: 3px solid #334155;
+    border-radius: 10px;
+    box-shadow: 0 0 35px rgba(0,0,0,0.85);
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    background: #1b1f2a;
+  }
+  .screen {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(15, 17, 23, 0.95);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+    padding: 24px;
+  }
+  .hidden { display: none !important; }
+  h1 { font-size: 50px; color: #f59e0b; text-shadow: 0 0 18px rgba(245, 158, 11, 0.5); margin-bottom: 12px; letter-spacing: 3px; }
+  h2 { font-size: 30px; color: #38bdf8; margin-bottom: 16px; }
+  p { color: #94a3b8; margin-bottom: 20px; text-align: center; line-height: 1.5; }
+  button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    padding: 12px 26px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    margin: 6px;
+    transition: 0.15s;
+  }
+  button:hover { background: #1d4ed8; transform: translateY(-2px); }
+  button:disabled { background: #475569; cursor: not-allowed; transform: none; }
+  .btn-gold { background: #d97706; }
+  .btn-gold:hover { background: #b45309; }
+  .btn-danger { background: #dc2626; }
+  .btn-danger:hover { background: #b91c1c; }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; width: 100%;
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 5;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.75), transparent);
+  }
+  .hud-box { display: flex; flex-direction: column; gap: 6px; }
+  .bar-bg { width: 200px; height: 16px; background: #334155; border-radius: 8px; overflow: hidden; border: 1px solid #475569; }
+  #hp-bar { width: 100%; height: 100%; background: #ef4444; transition: width 0.1s; }
+  .equip-badge {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid #475569;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+
+  /* 상점 및 랭킹 */
+  .grid-box {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    width: 84%;
+    max-height: 360px;
+    overflow-y: auto;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    padding: 14px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .card-info h4 { color: #f8fafc; margin-bottom: 4px; font-size: 15px; }
+  .card-info span { font-size: 12px; color: #94a3b8; }
+  table { width: 72%; border-collapse: collapse; margin-bottom: 20px; }
+  th, td { padding: 10px; border-bottom: 1px solid #334155; text-align: center; }
+  th { color: #f59e0b; }
+
+  /* 미니맵 */
+  #minimap { display: flex; gap: 6px; align-items: center; }
+  .room-node { width: 18px; height: 18px; border-radius: 4px; background: #334155; border: 1px solid #64748b; }
+  .room-node.active { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+  .room-node.cleared { background: #22c55e; }
+  .room-node.boss { border-color: #ef4444; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <!-- 상단 HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-box">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-weight:bold; color:#ef4444;">HP</span>
+        <div class="bar-bg"><div id="hp-bar"></div></div>
+        <span id="hp-text" style="font-size:14px;">100/100</span>
+      </div>
+      <div style="font-size:14px; color:#fbbf24;">보유 골드: <span id="hud-gold">0</span> G | 점수: <span id="hud-score">0</span></div>
+    </div>
+
+    <div class="hud-box" style="align-items:center;">
+      <div id="hud-stage" style="font-weight:bold; color:#38bdf8;">방 1 / 5 (시작 방)</div>
+      <div id="minimap"></div>
+      <div style="font-size:12px; color:#94a3b8;">이동: WASD | 공격: 마우스 좌클릭 | 대시: Space</div>
+    </div>
+
+    <div class="hud-box" style="align-items:flex-end;">
+      <div class="equip-badge">무기: <span id="hud-weapon" style="color:#60a5fa;">강철 검</span></div>
+      <div class="equip-badge">아티팩트: <span id="hud-artifact" style="color:#f472b6;">없음</span></div>
+      <div id="hud-synergy" style="font-size:12px; color:#facc15;">시너지: 기본 공격</div>
+    </div>
+  </div>
+
+  <!-- 1. 타이틀 화면 -->
+  <div id="screen-title" class="screen">
+    <h1>SEPHIRIA</h1>
+    <p>무기와 아티팩트를 조합하고 다양한 패턴의 몬스터를 돌파하는 탑다운 액션 로그라이크</p>
+    <button onclick="game.title.start()">게임 시작</button>
+    <button class="btn-gold" onclick="game.shop.open()">마을 (영구 강화 상점)</button>
+  </div>
+
+  <!-- 2. 난이도 선택 화면 -->
+  <div id="screen-difficulty" class="screen hidden">
+    <h2>난이도 선택</h2>
+    <p>난이도에 따라 방 개수, 몬스터 능력치, 보상 배율이 달라집니다.</p>
+    <div>
+      <button onclick="game.selectDifficulty('EASY')">쉬움 (보상 x1.0)</button>
+      <button class="btn-gold" onclick="game.selectDifficulty('NORMAL')">보통 (보상 x1.5)</button>
+      <button class="btn-danger" onclick="game.selectDifficulty('HARD')">어려움 (보상 x2.5)</button>
+    </div>
+    <button style="background:#475569; margin-top:20px;" onclick="game.title.show()">뒤로가기</button>
+  </div>
+
+  <!-- 3. 필드 (캔버스) -->
+  <canvas id="game-canvas" width="900" height="620"></canvas>
+
+  <!-- 4. 사망 / 클리어 화면 -->
+  <div id="screen-death" class="screen hidden">
+    <h2 id="death-title" style="color:#ef4444;">탐험 실패 (사망)</h2>
+    <p id="death-desc">던전의 몬스터에게 쓰러졌습니다. 획득한 골드는 마을로 가져갑니다.</p>
+    <button onclick="game.showResult()">결과 확인</button>
+  </div>
+
+  <!-- 5. 결과 화면 -->
+  <div id="screen-result" class="screen hidden">
+    <h2>탐험 결과</h2>
+    <div id="result-stats" style="background:#1e293b; padding:20px; border-radius:8px; width:55%; margin-bottom:20px; line-height:2;"></div>
+    <button onclick="game.showRanking()">랭킹 보기</button>
+  </div>
+
+  <!-- 6. 랭킹 화면 -->
+  <div id="screen-ranking" class="screen hidden">
+    <h2>명예의 전당 (랭킹)</h2>
+    <table>
+      <thead><tr><th>순위</th><th>난이도</th><th>도달 방</th><th>최종 점수</th></tr></thead>
+      <tbody id="ranking-body"></tbody>
+    </table>
+    <button class="btn-gold" onclick="game.shop.open()">마을 (상점) 이동</button>
+  </div>
+
+  <!-- 7. 마을 (상점) 화면 -->
+  <div id="screen-shop" class="screen hidden">
+    <h2>마을 - 영구 강화 및 장비 상점</h2>
+    <p>보유 골드: <strong id="shop-gold" style="color:#fbbf24; font-size:20px;">0</strong> G (영구 강화는 다음 필드에도 유지됩니다)</p>
+    <div class="grid-box" id="shop-items"></div>
+    <div>
+      <button onclick="game.goDifficulty()">다시 출정 (난이도 선택)</button>
+      <button style="background:#475569;" onclick="game.title.show()">타이틀로</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * ==========================================
+ * 1. 장비 및 시너지 시스템 (class 장비)
+ * ==========================================
+ */
+class Equipment {
+  static WEAPONS = {
+    sword: { id: 'sword', name: '강철 검', type: 'weapon', dmg: 20, speed: 340, color: '#93c5fd', desc: '근거리 부채꼴 검기 발사' },
+    staff: { id: 'staff', name: '마력 지팡이', type: 'weapon', dmg: 15, speed: 410, color: '#c084fc', desc: '원거리 관통 마법탄 발사' },
+    bow:   { id: 'bow',   name: '사냥꾼의 활', type: 'weapon', dmg: 12, speed: 260, color: '#86efac', desc: '화살 3발 산탄 발사' }
+  };
+
+  static ARTIFACTS = {
+    none:      { id: 'none',      name: '없음',       type: 'artifact', element: 'NORMAL', color: '#e2e8f0', desc: '속성 효과 없음' },
+    fire:      { id: 'fire',      name: '화염의 보주', type: 'artifact', element: 'FIRE',   color: '#f97316', desc: '화염 속성: 폭발 범위 피해 + 화상' },
+    ice:       { id: 'ice',       name: '빙결의 파편', type: 'artifact', element: 'ICE',    color: '#38bdf8', desc: '빙결 속성: 적 이동속도 50% 둔화' },
+    lightning: { id: 'lightning', name: '번개 고리',   type: 'artifact', element: 'LIGHTNING', color: '#facc15', desc: '번개 속성: 주변 적에게 연쇄 전이' }
+  };
+
+  constructor() {
+    this.weapon = Equipment.WEAPONS.sword;
+    this.artifact = Equipment.ARTIFACTS.none;
+  }
+
+  equip(item) {
+    if (item.type === 'weapon') this.weapon = item;
+    if (item.type === 'artifact') this.artifact = item;
+  }
+
+  getSynergyName() {
+    const w = this.weapon.name;
+    const a = this.artifact.element;
+    if (a === 'NORMAL') return `${w} (기본 공격)`;
+    if (a === 'FIRE') return `폭발하는 ${w} (화염 범위 공격)`;
+    if (a === 'ICE') return `서리맞은 ${w} (빙결 둔화 공격)`;
+    if (a === 'LIGHTNING') return `전격의 ${w} (연쇄 번개 공격)`;
+  }
+
+  createProjectiles(x, y, angle, bonusDmg) {
+    const baseDmg = this.weapon.dmg + bonusDmg;
+    const elem = this.artifact.element;
+    const color = elem === 'NORMAL' ? this.weapon.color : this.artifact.color;
+    const projs = [];
+
+    if (this.weapon.id === 'sword') {
+      projs.push({
+        x, y, vx: Math.cos(angle) * 7.5, vy: Math.sin(angle) * 7.5,
+        radius: 23, dmg: baseDmg * 1.2, life: 18, color, elem, pierce: true
+      });
+    } else if (this.weapon.id === 'staff') {
+      projs.push({
+        x, y, vx: Math.cos(angle) * 9.5, vy: Math.sin(angle) * 9.5,
+        radius: 10, dmg: baseDmg, life: 65, color, elem, pierce: true
+      });
+    } else if (this.weapon.id === 'bow') {
+      [-0.18, 0, 0.18].forEach(offset => {
+        const a = angle + offset;
+        projs.push({
+          x, y, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
+          radius: 6, dmg: baseDmg * 0.75, life: 45, color, elem, pierce: false
+        });
+      });
+    }
+    return projs;
+  }
+}
+
+/**
+ * ==========================================
+ * 2. 타이틀 화면 (class 타이틀)
+ * ==========================================
+ */
+class Title {
+  constructor(game) {
+    this.game = game;
+  }
+  show() {
+    this.game.hideAllScreens();
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('screen-title').classList.remove('hidden');
+    this.game.state = 'TITLE';
+  }
+  start() {
+    this.game.goDifficulty();
+  }
+}
+
+/**
+ * ==========================================
+ * 3. 마을 및 영구 강화 상점 (class 마을(상점))
+ * ==========================================
+ */
+class VillageShop {
+  constructor(game) {
+    this.game = game;
+    const saved = JSON.parse(localStorage.getItem('sephiria_save_v3')) || {};
+    this.gold = saved.gold || 0;
+    this.upgrades = saved.upgrades || {
+      atkLevel: 0,
+      hpLevel: 0,
+      spdLevel: 0,
+      startWeapon: 'sword',
+      startArtifact: 'none'
+    };
+  }
+
+  save() {
+    localStorage.setItem('sephiria_save_v3', JSON.stringify({
+      gold: this.gold,
+      upgrades: this.upgrades
+    }));
+  }
+
+  addGold(amount) {
+    this.gold += amount;
+    this.save();
+  }
+
+  open() {
+    this.game.hideAllScreens();
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('screen-shop').classList.remove('hidden');
+    this.game.state = 'SHOP';
+    this.render();
+  }
+
+  render() {
+    document.getElementById('shop-gold').innerText = this.gold;
+    const container = document.getElementById('shop-items');
+    container.innerHTML = '';
+
+    const items = [
+      {
+        title: `영구 공격력 강화 (Lv.${this.upgrades.atkLevel})`,
+        desc: `기본 공격력 +4 (현재 +${this.upgrades.atkLevel * 4})`,
+        cost: (this.upgrades.atkLevel + 1) * 50,
+        action: () => { this.upgrades.atkLevel++; }
+      },
+      {
+        title: `영구 최대 체력 강화 (Lv.${this.upgrades.hpLevel})`,
+        desc: `최대 HP +25 (현재 +${this.upgrades.hpLevel * 25})`,
+        cost: (this.upgrades.hpLevel + 1) * 50,
+        action: () => { this.upgrades.hpLevel++; }
+      },
+      {
+        title: `영구 이동속도 강화 (Lv.${this.upgrades.spdLevel})`,
+        desc: `이동속도 +0.4 (현재 +${(this.upgrades.spdLevel * 0.4).toFixed(1)})`,
+        cost: (this.upgrades.spdLevel + 1) * 60,
+        action: () => { this.upgrades.spdLevel++; }
+      },
+      {
+        title: `시작 무기 구매: 마력 지팡이`,
+        desc: this.upgrades.startWeapon === 'staff' ? '보유 및 장착 중' : '출정 시 지팡이를 들고 시작',
+        cost: 120,
+        disabled: this.upgrades.startWeapon === 'staff',
+        action: () => { this.upgrades.startWeapon = 'staff'; }
+      },
+      {
+        title: `시작 무기 구매: 사냥꾼의 활`,
+        desc: this.upgrades.startWeapon === 'bow' ? '보유 및 장착 중' : '출정 시 활을 들고 시작',
+        cost: 120,
+        disabled: this.upgrades.startWeapon === 'bow',
+        action: () => { this.upgrades.startWeapon = 'bow'; }
+      },
+      {
+        title: `시작 아티팩트: 화염의 보주`,
+        desc: this.upgrades.startArtifact === 'fire' ? '보유 및 장착 중' : '출정 시 화염 속성 부여',
+        cost: 150,
+        disabled: this.upgrades.startArtifact === 'fire',
+        action: () => { this.upgrades.startArtifact = 'fire'; }
+      }
+    ];
+
+    items.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-info">
+          <h4>${item.title}</h4>
+          <span>${item.desc}</span>
+        </div>
+        <button class="btn-gold" ${item.disabled || this.gold < item.cost ? 'disabled' : ''}>
+          ${item.disabled ? '장착됨' : item.cost + ' G'}
+        </button>
+      `;
+      card.querySelector('button').onclick = () => {
+        if (this.gold >= item.cost && !item.disabled) {
+          this.gold -= item.cost;
+          item.action();
+          this.save();
+          this.render();
+        }
+      };
+      container.appendChild(card);
+    });
+  }
+}
+
+/**
+ * ==========================================
+ * 4. 다채로운 몬스터 및 패턴 (class 몬스터)
+ * ==========================================
+ */
+class Monster {
+  constructor(x, y, kind, diffMult) {
+    this.x = x;
+    this.y = y;
+    this.kind = kind; // 'SLIME', 'MAGE', 'BOAR', 'BOMBER', 'BOSS'
+    this.isBoss = (kind === 'BOSS');
+
+    this.slowTimer = 0;
+    this.burnTimer = 0;
+    this.stateTimer = 0;
+    this.aiState = 'NORMAL';
+    this.dashAngle = 0;
+    this.bossPatternIdx = 0;
+
+    if (kind === 'SLIME') {
+      this.name = '추적 슬라임';
+      this.radius = 16;
+      this.maxHp = 55 * diffMult;
+      this.speed = 2.0;
+      this.dmg = 10 * diffMult;
+      this.color = '#a855f7';
+    } else if (kind === 'MAGE') {
+      this.name = '어둠의 술사';
+      this.radius = 16;
+      this.maxHp = 45 * diffMult;
+      this.speed = 1.4;
+      this.dmg = 12 * diffMult;
+      this.color = '#3b82f6';
+    } else if (kind === 'BOAR') {
+      this.name = '광폭 멧돼지';
+      this.radius = 18;
+      this.maxHp = 70 * diffMult;
+      this.speed = 1.5;
+      this.dmg = 16 * diffMult;
+      this.color = '#f97316';
+    } else if (kind === 'BOMBER') {
+      this.name = '화약 고블린';
+      this.radius = 14;
+      this.maxHp = 35 * diffMult;
+      this.speed = 2.7;
+      this.dmg = 24 * diffMult;
+      this.color = '#eab308';
+    } else if (kind === 'BOSS') {
+      this.name = '심연의 군주';
+      this.radius = 38;
+      this.maxHp = 520 * diffMult;
+      this.speed = 1.3;
+      this.dmg = 22 * diffMult;
+      this.color = '#dc2626';
+    }
+    this.hp = this.maxHp;
+  }
+
+  update(player, field) {
+    if (this.burnTimer > 0) {
+      this.hp -= 0.35;
+      this.burnTimer--;
+    }
+    const spdMult = this.slowTimer > 0 ? 0.5 : 1.0;
+    if (this.slowTimer > 0) this.slowTimer--;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    // 1. 추적 슬라임: 기본 추적
+    if (this.kind === 'SLIME') {
+      if (dist > 0) {
+        this.x += Math.cos(angle) * this.speed * spdMult;
+        this.y += Math.sin(angle) * this.speed * spdMult;
+      }
+    }
+    // 2. 어둠의 술사: 거리 유지 + 조준 원거리 탄환 발사
+    else if (this.kind === 'MAGE') {
+      if (dist > 260) {
+        this.x += Math.cos(angle) * this.speed * spdMult;
+        this.y += Math.sin(angle) * this.speed * spdMult;
+      } else if (dist < 180) {
+        this.x -= Math.cos(angle) * this.speed * spdMult;
+        this.y -= Math.sin(angle) * this.speed * spdMult;
+      }
+      this.stateTimer++;
+      if (this.stateTimer >= 110) {
+        this.stateTimer = 0;
+        field.enemyProjectiles.push({
+          x: this.x, y: this.y,
+          vx: Math.cos(angle) * 4.5, vy: Math.sin(angle) * 4.5,
+          radius: 7, dmg: this.dmg, life: 130, color: '#60a5fa'
+        });
+      }
+    }
+    // 3. 광폭 멧돼지: 예고선 후 고속 돌진
+    else if (this.kind === 'BOAR') {
+      if (this.aiState === 'NORMAL') {
+        this.x += Math.cos(angle) * this.speed * spdMult;
+        this.y += Math.sin(angle) * this.speed * spdMult;
+        this.stateTimer++;
+        if (this.stateTimer >= 100 && dist < 350) {
+          this.aiState = 'CHARGE';
+          this.stateTimer = 0;
+          this.dashAngle = angle;
+        }
+      } else if (this.aiState === 'CHARGE') {
+        this.stateTimer++;
+        if (this.stateTimer >= 35) {
+          this.aiState = 'DASH';
+          this.stateTimer = 0;
+        }
+      } else if (this.aiState === 'DASH') {
+        this.x += Math.cos(this.dashAngle) * 7.5 * spdMult;
+        this.y += Math.sin(this.dashAngle) * 7.5 * spdMult;
+        this.stateTimer++;
+        if (this.stateTimer >= 24) {
+          this.aiState = 'NORMAL';
+          this.stateTimer = 0;
+        }
+      }
+    }
+    // 4. 화약 고블린: 빠른 접근 후 근접 시 자폭 점화
+    else if (this.kind === 'BOMBER') {
+      if (this.aiState === 'NORMAL') {
+        this.x += Math.cos(angle) * this.speed * spdMult;
+        this.y += Math.sin(angle) * this.speed * spdMult;
+        if (dist < 65) {
+          this.aiState = 'FUSE';
+          this.stateTimer = 0;
+        }
+      } else if (this.aiState === 'FUSE') {
+        this.stateTimer++;
+        if (this.stateTimer >= 42) {
+          // 폭발 판정
+          field.addEffect(this.x, this.y, '자폭!', '#facc15');
+          if (Math.hypot(player.x - this.x, player.y - this.y) < 85) {
+            player.takeDamage(this.dmg);
+          }
+          this.hp = 0;
+          this.exploded = true;
+        }
+      }
+    }
+    // 5. 보스 (심연의 군주): 3가지 복합 패턴 순환
+    else if (this.kind === 'BOSS') {
+      if (this.aiState === 'DASH') {
+        this.x += Math.cos(this.dashAngle) * 6.5 * spdMult;
+        this.y += Math.sin(this.dashAngle) * 6.5 * spdMult;
+        this.stateTimer++;
+        if (this.stateTimer >= 30) {
+          this.aiState = 'NORMAL';
+          this.stateTimer = 0;
+        }
+      } else {
+        this.x += Math.cos(angle) * this.speed * spdMult;
+        this.y += Math.sin(angle) * this.speed * spdMult;
+        this.stateTimer++;
+
+        if (this.stateTimer >= 95) {
+          this.stateTimer = 0;
+          this.bossPatternIdx = (this.bossPatternIdx + 1) % 3;
+
+          if (this.bossPatternIdx === 0) {
+            // 패턴 A: 전방위 10발 원형 탄막
+            for (let i = 0; i < 10; i++) {
+              const a = (Math.PI * 2 / 10) * i;
+              field.enemyProjectiles.push({
+                x: this.x, y: this.y,
+                vx: Math.cos(a) * 4.2, vy: Math.sin(a) * 4.2,
+                radius: 8, dmg: this.dmg * 0.7, life: 130, color: '#f43f5e'
+              });
+            }
+          } else if (this.bossPatternIdx === 1) {
+            // 패턴 B: 부채꼴 5발 조준 사격
+            [-0.35, -0.17, 0, 0.17, 0.35].forEach(off => {
+              const a = angle + off;
+              field.enemyProjectiles.push({
+                x: this.x, y: this.y,
+                vx: Math.cos(a) * 5.2, vy: Math.sin(a) * 5.2,
+                radius: 7, dmg: this.dmg * 0.75, life: 120, color: '#fb923c'
+              });
+            });
+          } else {
+            // 패턴 C: 고속 돌진
+            this.aiState = 'DASH';
+            this.dashAngle = angle;
+          }
+        }
+      }
+    }
+
+    // 방 경계 제한 및 구조물(상자)과의 물리적 밀어내기 충돌 처리
+    this.x = Math.max(this.radius + 10, Math.min(890 - this.radius, this.x));
+    this.y = Math.max(this.radius + 10, Math.min(610 - this.radius, this.y));
+
+    field.currentRoom.structures.forEach(st => {
+      const half = st.size / 2;
+      const closestX = Math.max(st.x - half, Math.min(this.x, st.x + half));
+      const closestY = Math.max(st.y - half, Math.min(this.y, st.y + half));
+      const dxSt = this.x - closestX;
+      const dySt = this.y - closestY;
+      const distSt = Math.hypot(dxSt, dySt);
+
+      if (distSt < this.radius) {
+        const overlap = this.radius - distSt;
+        if (distSt > 0) {
+          this.x += (dxSt / distSt) * overlap;
+          this.y += (dySt / distSt) * overlap;
+        } else {
+          this.x += overlap;
+        }
+      }
+    });
+  }
+
+  draw(ctx) {
+    // 멧돼지 돌진 예고선
+    if (this.kind === 'BOAR' && this.aiState === 'CHARGE') {
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      ctx.lineTo(this.x + Math.cos(this.dashAngle) * 180, this.y + Math.sin(this.dashAngle) * 180);
+      ctx.stroke();
+    }
+
+    // 화약 고블린 폭발 범위 경고 원
+    if (this.kind === 'BOMBER' && this.aiState === 'FUSE') {
+      ctx.fillStyle = 'rgba(234, 179, 8, 0.25)';
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = this.slowTimer > 0 ? '#38bdf8' : this.color;
+
+    // 몬스터 종류별 외형 구분
+    if (this.kind === 'MAGE') {
+      // 마름모 형태
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y - this.radius);
+      ctx.lineTo(this.x + this.radius, this.y);
+      ctx.lineTo(this.x, this.y + this.radius);
+      ctx.lineTo(this.x - this.radius, this.y);
+      ctx.closePath();
+      ctx.fill();
+    } else if (this.kind === 'BOAR') {
+      // 둥근 사각형 형태
+      ctx.fillRect(this.x - this.radius, this.y - this.radius, this.radius * 2, this.radius * 2);
+    } else {
+      // 원형 형태 (슬라임, 고블린, 보스)
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 체력바
+    const bw = this.radius * 2;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(this.x - this.radius, this.y - this.radius - 10, bw, 5);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(this.x - this.radius, this.y - this.radius - 10, bw * Math.max(0, this.hp / this.maxHp), 5);
+  }
+
+  rollDrop(field) {
+    if (this.exploded) return; // 자폭한 고블린은 드랍 없음
+    field.drops.push({ x: this.x, y: this.y, type: 'gold', value: this.isBoss ? 150 : 15 });
+
+    const chance = this.isBoss ? 1.0 : 0.22;
+    if (Math.random() < chance) {
+      const pool = [
+        Equipment.WEAPONS.sword, Equipment.WEAPONS.staff, Equipment.WEAPONS.bow,
+        Equipment.ARTIFACTS.fire, Equipment.ARTIFACTS.ice, Equipment.ARTIFACTS.lightning
+      ];
+      const item = pool[Math.floor(Math.random() * pool.length)];
+      field.drops.push({
+        x: this.x + (Math.random() * 20 - 10),
+        y: this.y + (Math.random() * 20 - 10),
+        type: 'equip',
+        item: item
+      });
+    }
+  }
+}
+
+/**
+ * ==========================================
+ * 5. 필드 및 비중첩 랜덤 스폰 (class 필드)
+ * ==========================================
+ */
+class Field {
+  constructor(game, diffConfig) {
+    this.game = game;
+    this.diff = diffConfig;
+    this.totalRooms = diffConfig.rooms;
+    this.currentRoomIdx = 0;
+    this.rooms = [];
+
+    this.playerProjectiles = [];
+    this.enemyProjectiles = [];
+    this.drops = [];
+    this.effects = [];
+
+    this.generateDungeon();
+    this.enterRoom(0);
+  }
+
+  // 기존 구조물 및 몬스터와 겹치지 않는 안전한 좌표 탐색
+  findNonOverlappingPos(minX, maxX, minY, maxY, radius, structures, monsters) {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const x = minX + Math.random() * (maxX - minX);
+      const y = minY + Math.random() * (maxY - minY);
+      let overlap = false;
+
+      // 구조물과의 거리 체크 (넉넉하게 여백 확보)
+      for (const st of structures) {
+        if (Math.hypot(x - st.x, y - st.y) < radius + st.size * 0.85 + 24) {
+          overlap = true;
+          break;
+        }
+      }
+      if (overlap) continue;
+
+      // 다른 몬스터와의 거리 체크
+      for (const mon of monsters) {
+        if (Math.hypot(x - mon.x, y - mon.y) < radius + mon.radius + 20) {
+          overlap = true;
+          break;
+        }
+      }
+      if (!overlap) return { x, y };
+    }
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  }
+
+  generateDungeon() {
+    for (let i = 0; i < this.totalRooms; i++) {
+      const type = i === 0 ? 'START' : (i === this.totalRooms - 1 ? 'BOSS' : 'NORMAL');
+      const structures = [];
+      const monsters = [];
+
+      // 1. 구조물(상자) 개수 축소: 방당 1~2개만 배치
+      const boxCount = type === 'BOSS' ? 1 : (1 + Math.floor(Math.random() * 2));
+      for (let b = 0; b < boxCount; b++) {
+        const pos = this.findNonOverlappingPos(220, 740, 110, 510, 20, structures, monsters);
+        structures.push({
+          x: pos.x,
+          y: pos.y,
+          size: 30,
+          hp: 20
+        });
+      }
+
+      // 2. 몬스터 배치 (상자와 절대 겹치지 않도록 좌표 검증 후 생성)
+      if (type === 'NORMAL') {
+        const mCount = 3 + Math.floor(i * 0.7) + Math.floor(Math.random() * 2);
+        const kinds = ['SLIME', 'MAGE', 'BOAR', 'BOMBER'];
+        for (let m = 0; m < mCount; m++) {
+          const kind = kinds[Math.floor(Math.random() * kinds.length)];
+          const pos = this.findNonOverlappingPos(420, 820, 90, 530, 22, structures, monsters);
+          monsters.push(new Monster(pos.x, pos.y, kind, this.diff.mult));
+        }
+      } else if (type === 'BOSS') {
+        const pos = this.findNonOverlappingPos(640, 760, 260, 360, 42, structures, monsters);
+        monsters.push(new Monster(pos.x, pos.y, 'BOSS', this.diff.mult));
+      }
+
+      this.rooms.push({
+        index: i,
+        type,
+        cleared: type === 'START',
+        structures,
+        monsters
+      });
+    }
+  }
+
+  enterRoom(idx) {
+    this.currentRoomIdx = idx;
+    this.playerProjectiles = [];
+    this.enemyProjectiles = [];
+    this.drops = [];
+    this.game.player.x = 100;
+    this.game.player.y = 310;
+    this.updateHUD();
+  }
+
+  get currentRoom() {
+    return this.rooms[this.currentRoomIdx];
+  }
+
+  updateHUD() {
+    const r = this.currentRoom;
+    const names = { START: '시작 지역', NORMAL: '던전 필드', BOSS: '보스 방' };
+    document.getElementById('hud-stage').innerText = `방 ${r.index + 1} / ${this.totalRooms} (${names[r.type]})`;
+
+    const minimap = document.getElementById('minimap');
+    minimap.innerHTML = '';
+    this.rooms.forEach((rm, i) => {
+      const node = document.createElement('div');
+      node.className = 'room-node';
+      if (i === this.currentRoomIdx) node.classList.add('active');
+      else if (rm.cleared) node.classList.add('cleared');
+      if (rm.type === 'BOSS') node.classList.add('boss');
+      minimap.appendChild(node);
+    });
+  }
+
+  update(player) {
+    const room = this.currentRoom;
+
+    // 1. 플레이어 투사체 업데이트
+    for (let i = this.playerProjectiles.length - 1; i >= 0; i--) {
+      const p = this.playerProjectiles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life--;
+
+      // 상자 충돌 체크
+      for (let s = room.structures.length - 1; s >= 0; s--) {
+        const st = room.structures[s];
+        if (Math.hypot(p.x - st.x, p.y - st.y) < p.radius + st.size / 2) {
+          st.hp -= p.dmg;
+          if (!p.pierce) p.life = 0;
+          if (st.hp <= 0) {
+            room.structures.splice(s, 1);
+            // 상자 파괴 시 낮은 확률(35%)로만 물약 또는 골드 드랍
+            const roll = Math.random();
+            if (roll < 0.15) {
+              this.drops.push({ x: st.x, y: st.y, type: 'potion', value: 30 });
+            } else if (roll < 0.35) {
+              this.drops.push({ x: st.x, y: st.y, type: 'gold', value: 20 });
+            } else {
+              this.addEffect(st.x, st.y, '비어있음', '#94a3b8');
+            }
+          }
+        }
+      }
+
+      // 몬스터 충돌 체크
+      for (let m = room.monsters.length - 1; m >= 0; m--) {
+        const mon = room.monsters[m];
+        if (Math.hypot(p.x - mon.x, p.y - mon.y) < p.radius + mon.radius) {
+          this.applyElementEffect(p, mon, room.monsters);
+          mon.hp -= p.dmg;
+          if (!p.pierce) p.life = 0;
+          break;
+        }
+      }
+
+      if (p.life <= 0) this.playerProjectiles.splice(i, 1);
+    }
+
+    // 2. 몬스터 업데이트 및 사망 처리
+    for (let m = room.monsters.length - 1; m >= 0; m--) {
+      const mon = room.monsters[m];
+      mon.update(player, this);
+
+      if (mon.hp <= 0) {
+        mon.rollDrop(this);
+        if (!mon.exploded) {
+          this.game.runScore += Math.floor((mon.isBoss ? 1200 : 100) * this.diff.rewardMult);
+        }
+        room.monsters.splice(m, 1);
+        continue;
+      }
+
+      if (Math.hypot(player.x - mon.x, player.y - mon.y) < player.radius + mon.radius) {
+        player.takeDamage(mon.dmg);
+      }
+    }
+
+    // 3. 적 투사체 업데이트
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = this.enemyProjectiles[i];
+      ep.x += ep.vx;
+      ep.y += ep.vy;
+      ep.life--;
+      if (Math.hypot(player.x - ep.x, player.y - ep.y) < player.radius + ep.radius) {
+        player.takeDamage(ep.dmg);
+        this.enemyProjectiles.splice(i, 1);
+        continue;
+      }
+      if (ep.life <= 0) this.enemyProjectiles.splice(i, 1);
+    }
+
+    // 4. 드랍 아이템 획득 체크
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      if (Math.hypot(player.x - d.x, player.y - d.y) < player.radius + 18) {
+        if (d.type === 'potion') {
+          player.hp = Math.min(player.maxHp, player.hp + d.value);
+          this.addEffect(player.x, player.y - 20, `+${d.value} HP`, '#22c55e');
+        } else if (d.type === 'gold') {
+          const gained = Math.floor(d.value * this.diff.rewardMult);
+          this.game.runGold += gained;
+          this.addEffect(player.x, player.y - 20, `+${gained} G`, '#fbbf24');
+        } else if (d.type === 'equip') {
+          player.equipment.equip(d.item);
+          this.addEffect(player.x, player.y - 25, `장착: ${d.item.name}!`, '#38bdf8');
+        }
+        this.drops.splice(i, 1);
+      }
+    }
+
+    // 5. 방 클리어 및 다음 방 이동 체크
+    if (room.monsters.length === 0 && !room.cleared) {
+      room.cleared = true;
+      this.updateHUD();
+      if (room.type === 'BOSS') {
+        this.game.endRun(true);
+      }
+    }
+
+    if (room.cleared && this.currentRoomIdx < this.totalRooms - 1) {
+      if (Math.hypot(player.x - 850, player.y - 310) < 40) {
+        this.enterRoom(this.currentRoomIdx + 1);
+      }
+    }
+  }
+
+  applyElementEffect(proj, target, allMonsters) {
+    if (proj.elem === 'FIRE') {
+      target.burnTimer = 90;
+      this.addEffect(target.x, target.y, '폭발!', '#f97316');
+      allMonsters.forEach(m => {
+        if (m !== target && Math.hypot(m.x - target.x, m.y - target.y) < 75) {
+          m.hp -= proj.dmg * 0.5;
+        }
+      });
+    } else if (proj.elem === 'ICE') {
+      target.slowTimer = 120;
+      this.addEffect(target.x, target.y, '빙결!', '#38bdf8');
+    } else if (proj.elem === 'LIGHTNING') {
+      this.addEffect(target.x, target.y, '전격!', '#facc15');
+      allMonsters.forEach(m => {
+        if (m !== target && Math.hypot(m.x - target.x, m.y - target.y) < 115) {
+          m.hp -= proj.dmg * 0.6;
+        }
+      });
+    }
+  }
+
+  addEffect(x, y, text, color) {
+    this.effects.push({ x, y, text, color, life: 45 });
+  }
+
+  draw(ctx) {
+    const room = this.currentRoom;
+
+    // 바닥 그리드
+    ctx.strokeStyle = '#252a37';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < 900; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 620); ctx.stroke(); }
+    for (let y = 0; y < 620; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(900, y); ctx.stroke(); }
+
+    // 다음 방 포탈
+    if (room.cleared && this.currentRoomIdx < this.totalRooms - 1) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+      ctx.beginPath(); ctx.arc(850, 310, 32, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('다음 방 →', 850, 314);
+    }
+
+    // 구조물 (상자)
+    room.structures.forEach(st => {
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(st.x - st.size / 2, st.y - st.size / 2, st.size, st.size);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(st.x - st.size / 2, st.y - st.size / 2, st.size, st.size);
+    });
+
+    // 드랍 아이템
+    this.drops.forEach(d => {
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, 10, 0, Math.PI * 2);
+      if (d.type === 'potion') { ctx.fillStyle = '#22c55e'; ctx.fill(); }
+      else if (d.type === 'gold') { ctx.fillStyle = '#fbbf24'; ctx.fill(); }
+      else if (d.type === 'equip') {
+        ctx.fillStyle = '#38bdf8'; ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(d.item.name, d.x, d.y - 14);
+      }
+    });
+
+    // 몬스터 렌더링
+    room.monsters.forEach(mon => mon.draw(ctx));
+
+    // 투사체
+    this.playerProjectiles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+    });
+    this.enemyProjectiles.forEach(ep => {
+      ctx.fillStyle = ep.color || '#f43f5e';
+      ctx.beginPath(); ctx.arc(ep.x, ep.y, ep.radius, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // 텍스트 이펙트
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const ef = this.effects[i];
+      ctx.fillStyle = ef.color;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ef.text, ef.x, ef.y);
+      ef.y -= 0.6;
+      ef.life--;
+      if (ef.life <= 0) this.effects.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * ==========================================
+ * 6. 플레이어 및 메인 게임 컨트롤러
+ * ==========================================
+ */
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.ctx = this.canvas.getContext('2d');
+
+    this.title = new Title(this);
+    this.shop = new VillageShop(this);
+    this.state = 'TITLE';
+
+    this.keys = {};
+    this.mouse = { x: 450, y: 310, down: false };
+    this.bindEvents();
+
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+  }
+
+  bindEvents() {
+    window.addEventListener('keydown', e => {
+      this.keys[e.code] = true;
+      if (e.code === 'Space' && this.state === 'FIELD') this.playerDash();
+    });
+    window.addEventListener('keyup', e => { this.keys[e.code] = false; });
+    this.canvas.addEventListener('mousemove', e => {
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouse.x = e.clientX - rect.left;
+      this.mouse.y = e.clientY - rect.top;
+    });
+    this.canvas.addEventListener('mousedown', () => { this.mouse.down = true; });
+    window.addEventListener('mouseup', () => { this.mouse.down = false; });
+  }
+
+  hideAllScreens() {
+    document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+  }
+
+  goDifficulty() {
+    this.hideAllScreens();
+    document.getElementById('screen-difficulty').classList.remove('hidden');
+    this.state = 'DIFFICULTY';
+  }
+
+  selectDifficulty(level) {
+    const configs = {
+      EASY:   { name: '쉬움',   mult: 0.85, rewardMult: 1.0, rooms: 5 },
+      NORMAL: { name: '보통',   mult: 1.2,  rewardMult: 1.5, rooms: 6 },
+      HARD:   { name: '어려움', mult: 1.75, rewardMult: 2.5, rooms: 7 }
+    };
+    this.currentDiff = configs[level];
+    this.startRun();
+  }
+
+  startRun() {
+    this.hideAllScreens();
+    document.getElementById('hud').classList.remove('hidden');
+
+    const upg = this.shop.upgrades;
+    const eq = new Equipment();
+    eq.equip(Equipment.WEAPONS[upg.startWeapon]);
+    eq.equip(Equipment.ARTIFACTS[upg.startArtifact]);
+
+    this.player = {
+      x: 100, y: 310, radius: 16,
+      maxHp: 100 + upg.hpLevel * 25,
+      hp: 100 + upg.hpLevel * 25,
+      speed: 3.6 + upg.spdLevel * 0.4,
+      bonusAtk: upg.atkLevel * 4,
+      invuln: 0,
+      lastAttack: 0,
+      equipment: eq,
+      takeDamage: (dmg) => {
+        if (this.player.invuln > 0) return;
+        this.player.hp -= Math.round(dmg);
+        this.player.invuln = 35;
+        if (this.player.hp <= 0) {
+          this.player.hp = 0;
+          this.endRun(false);
+        }
+      }
+    };
+
+    this.runGold = 0;
+    this.runScore = 0;
+    this.field = new Field(this, this.currentDiff);
+    this.state = 'FIELD';
+  }
+
+  playerDash() {
+    const angle = Math.atan2(this.mouse.y - this.player.y, this.mouse.x - this.player.x);
+    this.player.x = Math.max(20, Math.min(880, this.player.x + Math.cos(angle) * 75));
+    this.player.y = Math.max(20, Math.min(600, this.player.y + Math.sin(angle) * 75));
+    this.player.invuln = 20;
+  }
+
+  updateField() {
+    const p = this.player;
+    if (p.invuln > 0) p.invuln--;
+
+    let dx = 0, dy = 0;
+    if (this.keys['KeyW']) dy -= 1;
+    if (this.keys['KeyS']) dy += 1;
+    if (this.keys['KeyA']) dx -= 1;
+    if (this.keys['KeyD']) dx += 1;
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      p.x = Math.max(20, Math.min(880, p.x + (dx / len) * p.speed));
+      p.y = Math.max(20, Math.min(600, p.y + (dy / len) * p.speed));
+    }
+
+    // 플레이어도 상자 구조물과 겹치지 않도록 밀어내기 처리
+    this.field.currentRoom.structures.forEach(st => {
+      const half = st.size / 2;
+      const closestX = Math.max(st.x - half, Math.min(p.x, st.x + half));
+      const closestY = Math.max(st.y - half, Math.min(p.y, st.y + half));
+      const dxSt = p.x - closestX;
+      const dySt = p.y - closestY;
+      const distSt = Math.hypot(dxSt, dySt);
+      if (distSt < p.radius) {
+        const overlap = p.radius - distSt;
+        if (distSt > 0) {
+          p.x += (dxSt / distSt) * overlap;
+          p.y += (dySt / distSt) * overlap;
+        }
+      }
+    });
+
+    const now = Date.now();
+    if (this.mouse.down && now - p.lastAttack > p.equipment.weapon.speed) {
+      p.lastAttack = now;
+      const angle = Math.atan2(this.mouse.y - p.y, this.mouse.x - p.x);
+      const projs = p.equipment.createProjectiles(p.x, p.y, angle, p.bonusAtk);
+      this.field.playerProjectiles.push(...projs);
+    }
+
+    this.field.update(p);
+
+    document.getElementById('hp-bar').style.width = `${(p.hp / p.maxHp) * 100}%`;
+    document.getElementById('hp-text').innerText = `${p.hp}/${p.maxHp}`;
+    document.getElementById('hud-gold').innerText = this.shop.gold + this.runGold;
+    document.getElementById('hud-score').innerText = this.runScore;
+    document.getElementById('hud-weapon').innerText = p.equipment.weapon.name;
+    document.getElementById('hud-artifact').innerText = p.equipment.artifact.name;
+    document.getElementById('hud-synergy').innerText = `시너지: ${p.equipment.getSynergyName()}`;
+  }
+
+  endRun(isClear) {
+    this.state = 'DEATH';
+    this.shop.addGold(this.runGold);
+
+    const rankings = JSON.parse(localStorage.getItem('sephiria_rank_v3')) || [];
+    rankings.push({
+      diff: this.currentDiff.name,
+      room: `${this.field.currentRoomIdx + 1} / ${this.field.totalRooms}`,
+      score: this.runScore + (isClear ? 2000 : 0)
+    });
+    rankings.sort((a, b) => b.score - a.score);
+    localStorage.setItem('sephiria_rank_v3', JSON.stringify(rankings.slice(0, 5)));
+
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('screen-death').classList.remove('hidden');
+    const titleEl = document.getElementById('death-title');
+    const descEl = document.getElementById('death-desc');
+    if (isClear) {
+      titleEl.innerText = '던전 정복 성공!';
+      titleEl.style.color = '#22c55e';
+      descEl.innerText = '보스를 처치하고 세피리아의 평화를 되찾았습니다!';
+    } else {
+      titleEl.innerText = '탐험 실패 (사망)';
+      titleEl.style.color = '#ef4444';
+      descEl.innerText = '던전의 몬스터에게 쓰러졌습니다. 획득한 골드는 마을로 가져갑니다.';
+    }
+  }
+
+  showResult() {
+    this.hideAllScreens();
+    document.getElementById('screen-result').classList.remove('hidden');
+    document.getElementById('result-stats').innerHTML = `
+      <div>선택 난이도: <strong>${this.currentDiff.name}</strong></div>
+      <div>도달한 방: <strong>${this.field.currentRoomIdx + 1} / ${this.field.totalRooms}</strong></div>
+      <div>이번 탐험 획득 골드: <strong style="color:#fbbf24;">+${this.runGold} G</strong></div>
+      <div>최종 점수: <strong style="color:#38bdf8;">${this.runScore} 점</strong></div>
+    `;
+  }
+
+  showRanking() {
+    this.hideAllScreens();
+    document.getElementById('screen-ranking').classList.remove('hidden');
+    const rankings = JSON.parse(localStorage.getItem('sephiria_rank_v3')) || [];
+    const tbody = document.getElementById('ranking-body');
+    tbody.innerHTML = rankings.map((r, i) => `
+      <tr>
+        <td>${i + 1}위</td>
+        <td>${r.diff}</td>
+        <td>${r.room}</td>
+        <td style="color:#fbbf24; font-weight:bold;">${r.score}</td>
+      </tr>
+    `).join('');
+  }
+
+  loop() {
+    if (this.state === 'FIELD') {
+      this.ctx.clearRect(0, 0, 900, 620);
+      this.updateField();
+      this.field.draw(this.ctx);
+
+      const p = this.player;
+      this.ctx.fillStyle = p.invuln > 0 && Math.floor(p.invuln / 4) % 2 === 0 ? '#94a3b8' : '#38bdf8';
+      this.ctx.beginPath();
+      this.ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      this.ctx.fill();
+      this.ctx.strokeStyle = '#fff';
+      this.ctx.lineWidth = 2;
+      this.ctx.stroke();
+    }
+    requestAnimationFrame(this.loop);
+  }
+}
+
+const game = new Game();
+</script>
+</body>
+</html>
