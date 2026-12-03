@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAT 물리 질량 알까기 대전 - 마찰 지형 에디션</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    background: #14171f;
+    color: #f0f2f5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    min-height: 100vh;
+  }
+  h1 {
+    font-size: 1.5rem;
+    margin-bottom: 12px;
+    color: #ffd166;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    background: #1f2430;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px solid #2f3747;
+    margin-bottom: 12px;
+    max-width: 960px;
+    width: 100%;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+  }
+  .control-group label {
+    color: #a0aab8;
+    font-weight: bold;
+  }
+  select, button {
+    background: #2b3242;
+    color: #fff;
+    border: 1px solid #424c63;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  select:hover, button:hover {
+    background: #384257;
+  }
+  button.primary {
+    background: #ef476f;
+    border-color: #ef476f;
+    font-weight: bold;
+  }
+  button.primary:hover {
+    background: #d6385d;
+  }
+  button.toggle.active {
+    background: #06d6a0;
+    color: #0b1a14;
+    border-color: #06d6a0;
+    font-weight: bold;
+  }
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    max-width: 720px;
+    background: #1f2430;
+    padding: 10px 20px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    border: 1px solid #2f3747;
+    font-size: 0.95rem;
+  }
+  .team-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: bold;
+  }
+  .dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot.black { background: #181818; border: 2px solid #888; }
+  .dot.white { background: #f8f9fa; border: 2px solid #aaa; }
+  .turn-badge {
+    padding: 4px 14px;
+    border-radius: 20px;
+    font-weight: bold;
+    background: #ffd166;
+    color: #1a1a1a;
+  }
+  .canvas-wrapper {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+    border: 4px solid #5c3a21;
+  }
+  canvas {
+    display: block;
+    background: #d4a359;
+    cursor: grab;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    justify-content: center;
+    margin-top: 12px;
+    max-width: 820px;
+    background: #1f2430;
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: 1px solid #2f3747;
+    font-size: 0.82rem;
+    color: #cfd6e0;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    display: inline-block;
+    border: 1px solid rgba(255,255,255,0.3);
+  }
+  .stone-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+    margin-top: 8px;
+    font-size: 0.8rem;
+    color: #9aa5b4;
+  }
+  .overlay-msg {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 18, 25, 0.82);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    font-size: 1.6rem;
+    font-weight: bold;
+    color: #ffd166;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<h1>SAT 물리 질량 알까기 대전 (마찰 지형 에디션)</h1>
+
+<div class="controls">
+  <div class="control-group">
+    <label>대전:</label>
+    <select id="modeSelect">
+      <option value="ai">1인용 (vs AI)</option>
+      <option value="pvp">2인용 대전</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>AI 난이도:</label>
+    <select id="aiSelect">
+      <option value="easy">초급</option>
+      <option value="medium" selected>중급</option>
+      <option value="hard">고급</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>맵:</label>
+    <select id="mapSelect">
+      <option value="friction_arena" selected>빙판 활주로 & 모래 벙커 (마찰 특화)</option>
+      <option value="windmill">회전 풍차 요새 (+마찰 지대)</option>
+      <option value="twin_gears">쌍둥이 회전 톱니 (+마찰 지대)</option>
+      <option value="gate_wedge">회전 봉쇄문 + 삼각 쐐기 (+마찰 지대)</option>
+      <option value="hex_core">중앙 육각 회전 코어 (+마찰 지대)</option>
+      <option value="bumper_diamond">회전 탄성 범퍼 + 마름모 (+마찰 지대)</option>
+      <option value="classic">클래식 기본 바둑판</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>돌 갯수:</label>
+    <select id="countSelect">
+      <option value="8">각 8개</option>
+      <option value="12" selected>각 12개</option>
+      <option value="16">각 16개</option>
+      <option value="20">각 20개</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>질량 구성:</label>
+    <select id="massSelect">
+      <option value="mixed" selected>혼합 진형 (경량·표준·중량)</option>
+      <option value="uniform">균등 질량 (모두 표준)</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>예상 점선:</label>
+    <select id="guideSelect">
+      <option value="short">짧은 점선</option>
+      <option value="normal" selected>보통 점선</option>
+      <option value="off">끄기</option>
+    </select>
+  </div>
+  <button id="satToggle" class="toggle active">SAT 충돌범위: ON</button>
+  <button id="soundToggle" class="toggle active">효과음: ON</button>
+  <button id="resetBtn" class="primary">새 판 시작</button>
+</div>
+
+<div class="status-bar">
+  <div class="team-info"><span class="dot black"></span> 흑돌: <span id="blackCount">12</span> 개</div>
+  <div class="turn-badge" id="turnBadge">흑돌 차례</div>
+  <div class="team-info"><span class="dot white"></span> 백돌: <span id="whiteCount">12</span> 개</div>
+</div>
+
+<div class="canvas-wrapper">
+  <canvas id="gameCanvas" width="720" height="720"></canvas>
+  <div class="overlay-msg" id="winOverlay">
+    <div id="winText">흑돌 승리!</div>
+    <button class="primary" onclick="initGame()" style="font-size:1rem; padding:8px 20px;">다시 하기</button>
+  </div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><span class="swatch" style="background: rgba(110, 215, 255, 0.55); border-color:#38bdf8;"></span> <b>빙판 구역 (초저마찰 μ=0.25)</b>: 거의 감속 없이 미끄러져 가속·장거리 타격 가능</div>
+  <div class="legend-item"><span class="swatch" style="background: rgba(168, 118, 62, 0.65); border-color:#92400e;"></span> <b>모래/끈적 구역 (고마찰 μ=3.4)</b>: 진입 즉시 급제동되어 낭떠러지 방어·정밀 안착 유리</div>
+  <div class="legend-item"><span class="swatch" style="background: #d4a359;"></span> <b>일반 나무판 (기본마찰 μ=1.0)</b></div>
+</div>
+
+<div class="stone-info">
+  <span><b>중량돌 (2.4kg)</b> 크고 묵직함 · 밀림 적음 · 강한 충격량</span>
+  <span><b>표준돌 (1.0kg)</b> 균형 잡힌 기본 바둑알</span>
+  <span><b>경량돌 (0.55kg)</b> 작고 빠름 · 가속 높음 · 잘 튕겨나감</span>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+const BOARD_MARGIN = 36;
+const BOARD_MIN = BOARD_MARGIN;
+const BOARD_MAX = W - BOARD_MARGIN;
+
+let stones = [];
+let obstacles = [];
+let frictionZones = [];
+let turn = 'black';
+let isMoving = false;
+let selectedStone = null;
+let dragPos = null;
+let showSAT = true;
+let soundOn = true;
+let gameOver = false;
+let aiTimeout = null;
+
+// Web Audio API 효과음
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(type, intensity = 0.5) {
+  if (!soundOn) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const now = audioCtx.currentTime;
+
+  if (type === 'hit') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(180 + intensity * 220, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+    gain.gain.setValueAtTime(Math.min(0.6, intensity * 0.5), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  } else if (type === 'shoot') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  } else if (type === 'fall') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.28);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+}
+
+// UI 바인딩
+document.getElementById('satToggle').onclick = function() {
+  showSAT = !showSAT;
+  this.textContent = `SAT 충돌범위: ${showSAT ? 'ON' : 'OFF'}`;
+  this.classList.toggle('active', showSAT);
+};
+document.getElementById('soundToggle').onclick = function() {
+  soundOn = !soundOn;
+  this.textContent = `효과음: ${soundOn ? 'ON' : 'OFF'}`;
+  this.classList.toggle('active', soundOn);
+};
+document.getElementById('resetBtn').onclick = initGame;
+['mapSelect', 'countSelect', 'massSelect', 'modeSelect'].forEach(id => {
+  document.getElementById(id).onchange = initGame;
+});
+
+function createStones(count, massMode) {
+  const list = [];
+  const cols = Math.min(count, 8);
+  const rows = Math.ceil(count / cols);
+
+  const makeSpec = (idx, total) => {
+    if (massMode === 'uniform') return { mass: 1.0, radius: 16, type: 'std' };
+    if (idx % 4 === 0) return { mass: 2.4, radius: 21, type: 'heavy' };
+    if (idx % 3 === 1) return { mass: 0.55, radius: 13, type: 'light' };
+    return { mass: 1.0, radius: 16, type: 'std' };
+  };
+
+  for (let side of ['black', 'white']) {
+    let created = 0;
+    for (let r = 0; r < rows; r++) {
+      const rowCount = Math.min(cols, count - created);
+      const spacing = (BOARD_MAX - BOARD_MIN - 100) / Math.max(1, rowCount - 1);
+      const startX = rowCount === 1 ? W / 2 : BOARD_MIN + 50;
+      const y = side === 'black'
+        ? BOARD_MAX - 52 - r * 46
+        : BOARD_MIN + 52 + r * 46;
+
+      for (let c = 0; c < rowCount; c++) {
+        const spec = makeSpec(created, count);
+        const x = rowCount === 1 ? W / 2 : startX + c * spacing;
+        list.push({
+          id: `${side}_${created}`,
+          team: side,
+          x, y,
+          vx: 0, vy: 0,
+          mass: spec.mass,
+          radius: spec.radius,
+          type: spec.type,
+          alive: true
+        });
+        created++;
+      }
+    }
+  }
+  return list;
+}
+
+function setupMap(mapName) {
+  obstacles = [];
+  frictionZones = [];
+
+  if (mapName === 'friction_arena') {
+    // 중앙 빙판 고속도로 + 양측 모래 방어 벙커 + 중앙 회전 쐐기
+    frictionZones.push(
+      { shape: 'rect', x: 250, y: 170, w: 220, h: 380, friction: 0.22, kind: 'ice', label: '빙판 활주로 (미끄럼)' },
+      { shape: 'rect', x: 55, y: 260, w: 145, h: 200, friction: 3.5, kind: 'sand', label: '모래 벙커 (급정거)' },
+      { shape: 'rect', x: 520, y: 260, w: 145, h: 200, friction: 3.5, kind: 'sand', label: '모래 벙커 (급정거)' },
+      { shape: 'circle', x: 360, y: 125, r: 48, friction: 3.2, kind: 'sand', label: '제동 패드' },
+      { shape: 'circle', x: 360, y: 595, r: 48, friction: 3.2, kind: 'sand', label: '제동 패드' }
+    );
+    obstacles.push(
+      { x: 360, y: 360, w: 120, h: 18, angle: 0, angVel: 0.018, restitution: 0.9 }
+    );
+  } else if (mapName === 'windmill') {
+    obstacles.push(
+      { x: 360, y: 360, w: 230, h: 18, angle: 0, angVel: 0.016, restitution: 0.85 },
+      { x: 360, y: 360, w: 18, h: 230, angle: 0, angVel: 0.016, restitution: 0.85 }
+    );
+    frictionZones.push(
+      { shape: 'circle', x: 360, y: 360, r: 145, friction: 0.28, kind: 'ice', label: '회전 빙판' },
+      { shape: 'rect', x: 60, y: 320, w: 110, h: 80, friction: 3.3, kind: 'sand', label: '모래 지대' },
+      { shape: 'rect', x: 550, y: 320, w: 110, h: 80, friction: 3.3, kind: 'sand', label: '모래 지대' }
+    );
+  } else if (mapName === 'twin_gears') {
+    obstacles.push(
+      { x: 235, y: 360, w: 150, h: 18, angle: 0, angVel: 0.022, restitution: 0.85 },
+      { x: 235, y: 360, w: 18, h: 150, angle: 0, angVel: 0.022, restitution: 0.85 },
+      { x: 485, y: 360, w: 150, h: 18, angle: 0.4, angVel: -0.022, restitution: 0.85 },
+      { x: 485, y: 360, w: 18, h: 150, angle: 0.4, angVel: -0.022, restitution: 0.85 }
+    );
+    frictionZones.push(
+      { shape: 'rect', x: 325, y: 180, w: 70, h: 360, friction: 0.24, kind: 'ice', label: '중앙 빙판 통로' },
+      { shape: 'circle', x: 110, y: 360, r: 52, friction: 3.4, kind: 'sand', label: '모래 웅덩이' },
+      { shape: 'circle', x: 610, y: 360, r: 52, friction: 3.4, kind: 'sand', label: '모래 웅덩이' }
+    );
+  } else if (mapName === 'gate_wedge') {
+    obstacles.push(
+      { x: 360, y: 360, w: 190, h: 20, angle: 0, angVel: 0.02, restitution: 0.85 },
+      { x: 185, y: 275, w: 75, h: 75, angle: Math.PI / 4, angVel: 0, restitution: 0.9 },
+      { x: 535, y: 445, w: 75, h: 75, angle: Math.PI / 4, angVel: 0, restitution: 0.9 }
+    );
+    frictionZones.push(
+      { shape: 'rect', x: 140, y: 400, w: 150, h: 110, friction: 0.25, kind: 'ice', label: '가속 빙판' },
+      { shape: 'rect', x: 430, y: 210, w: 150, h: 110, friction: 0.25, kind: 'ice', label: '가속 빙판' },
+      { shape: 'rect', x: 300, y: 170, w: 120, h: 65, friction: 3.3, kind: 'sand', label: '제동 모래' },
+      { shape: 'rect', x: 300, y: 485, w: 120, h: 65, friction: 3.3, kind: 'sand', label: '제동 모래' }
+    );
+  } else if (mapName === 'hex_core') {
+    for (let i = 0; i < 3; i++) {
+      obstacles.push({
+        x: 360, y: 360, w: 130, h: 75,
+        angle: (i * Math.PI) / 3, angVel: 0.015, restitution: 0.88
+      });
+    }
+    frictionZones.push(
+      { shape: 'circle', x: 360, y: 360, r: 195, friction: 0.28, kind: 'ice', label: '외곽 빙판 링' },
+      { shape: 'circle', x: 130, y: 180, r: 45, friction: 3.4, kind: 'sand', label: '모래 함정' },
+      { shape: 'circle', x: 590, y: 540, r: 45, friction: 3.4, kind: 'sand', label: '모래 함정' }
+    );
+  } else if (mapName === 'bumper_diamond') {
+    obstacles.push(
+      { x: 360, y: 360, w: 95, h: 95, angle: Math.PI / 4, angVel: 0.018, restitution: 1.15 },
+      { x: 200, y: 360, w: 110, h: 16, angle: 0, angVel: -0.025, restitution: 1.05 },
+      { x: 520, y: 360, w: 110, h: 16, angle: 0, angVel: 0.025, restitution: 1.05 }
+    );
+    frictionZones.push(
+      { shape: 'rect', x: 260, y: 165, w: 200, h: 95, friction: 0.25, kind: 'ice', label: '빙판 지대' },
+      { shape: 'rect', x: 260, y: 460, w: 200, h: 95, friction: 0.25, kind: 'ice', label: '빙판 지대' },
+      { shape: 'circle', x: 360, y: 270, r: 36, friction: 3.5, kind: 'sand', label: '고마찰 패드' },
+      { shape: 'circle', x: 360, y: 450, r: 36, friction: 3.5, kind: 'sand', label: '고마찰 패드' }
+    );
+  }
+}
+
+function initGame() {
+  if (aiTimeout) clearTimeout(aiTimeout);
+  const count = parseInt(document.getElementById('countSelect').value, 10);
+  const massMode = document.getElementById('massSelect').value;
+  const mapName = document.getElementById('mapSelect').value;
+
+  stones = createStones(count, massMode);
+  setupMap(mapName);
+  turn = 'black';
+  isMoving = false;
+  selectedStone = null;
+  dragPos = null;
+  gameOver = false;
+  document.getElementById('winOverlay').style.display = 'none';
+  updateUI();
+}
+
+function updateUI() {
+  const blackAlive = stones.filter(s => s.alive && s.team === 'black').length;
+  const whiteAlive = stones.filter(s => s.alive && s.team === 'white').length;
+  document.getElementById('blackCount').textContent = blackAlive;
+  document.getElementById('whiteCount').textContent = whiteAlive;
+
+  const badge = document.getElementById('turnBadge');
+  badge.textContent = turn === 'black' ? '흑돌 차례' : '백돌 차례';
+  badge.style.background = turn === 'black' ? '#ffd166' : '#e2e8f0';
+
+  if (!gameOver && (blackAlive === 0 || whiteAlive === 0)) {
+    gameOver = true;
+    const winText = document.getElementById('winText');
+    if (blackAlive === 0 && whiteAlive === 0) winText.textContent = '무승부!';
+    else if (blackAlive === 0) winText.textContent = '백돌 승리!';
+    else winText.textContent = '흑돌 승리!';
+    document.getElementById('winOverlay').style.display = 'flex';
+  }
+}
+
+// 특정 좌표의 마찰 계수 반환
+function getFrictionAt(x, y) {
+  let mult = 1.0;
+  for (const z of frictionZones) {
+    if (z.shape === 'rect') {
+      if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) {
+        mult = z.friction;
+      }
+    } else if (z.shape === 'circle') {
+      const dx = x - z.x;
+      const dy = y - z.y;
+      if (dx * dx + dy * dy <= z.r * z.r) {
+        mult = z.friction;
+      }
+    }
+  }
+  return mult;
+}
+
+// OBB(회전 직사각형) vs 원 충돌 판정 및 해결 (SAT 기반)
+function resolveObstacleCollision(stone, obs) {
+  const cos = Math.cos(-obs.angle);
+  const sin = Math.sin(-obs.angle);
+  const dx = stone.x - obs.x;
+  const dy = stone.y - obs.y;
+
+  // 로컬 좌표계 변환
+  const localX = dx * cos - dy * sin;
+  const localY = dx * sin + dy * cos;
+
+  const halfW = obs.w / 2;
+  const halfH = obs.h / 2;
+
+  const closestX = Math.max(-halfW, Math.min(halfW, localX));
+  const closestY = Math.max(-halfH, Math.min(halfH, localY));
+
+  const distX = localX - closestX;
+  const distY = localY - closestY;
+  const distSq = distX * distX + distY * distY;
+
+  if (distSq < stone.radius * stone.radius) {
+    const dist = Math.sqrt(distSq) || 0.001;
+    let nxLocal = distX / dist;
+    let nyLocal = distY / dist;
+    let penetration = stone.radius - dist;
+
+    // 원의 중심이 직사각형 내부에 깊이 들어간 경우 보정
+    if (distSq === 0) {
+      const penX = halfW - Math.abs(localX);
+      const penY = halfH - Math.abs(localY);
+      if (penX < penY) {
+        nxLocal = localX >= 0 ? 1 : -1;
+        nyLocal = 0;
+        penetration = penX + stone.radius;
+      } else {
+        nxLocal = 0;
+        nyLocal = localY >= 0 ? 1 : -1;
+        penetration = penY + stone.radius;
+      }
+    }
+
+    // 월드 좌표계 법선 벡터 복원
+    const wCos = Math.cos(obs.angle);
+    const wSin = Math.sin(obs.angle);
+    const nx = nxLocal * wCos - nyLocal * wSin;
+    const ny = nxLocal * wSin + nyLocal * wCos;
+
+    // 위치 분리
+    stone.x += nx * penetration;
+    stone.y += ny * penetration;
+
+    // 장애물 접점의 회전 선속도 계산
+    const rx = stone.x - obs.x;
+    const ry = stone.y - obs.y;
+    const obsVx = -obs.angVel * ry;
+    const obsVy = obs.angVel * rx;
+
+    const rvx = stone.vx - obsVx;
+    const rvy = stone.vy - obsVy;
+    const velAlongNormal = rvx * nx + rvy * ny;
+
+    if (velAlongNormal < 0) {
+      const e = obs.restitution || 0.85;
+      const j = -(1 + e) * velAlongNormal;
+      stone.vx += j * nx;
+      stone.vy += j * ny;
+      playSound('hit', Math.min(1, Math.abs(velAlongNormal) / 14));
+    }
+  }
+}
+
+function stepPhysics() {
+  // 장애물 회전 업데이트
+  for (const obs of obstacles) {
+    obs.angle += obs.angVel;
+  }
+
+  let anyMoving = false;
+  const subSteps = 3;
+
+  for (let step = 0; step < subSteps; step++) {
+    for (const s of stones) {
+      if (!s.alive) continue;
+
+      s.x += s.vx / subSteps;
+      s.y += s.vy / subSteps;
+
+      // 지형별 마찰 적용
+      const frictionMult = getFrictionAt(s.x, s.y);
+      const baseDecel = 0.036 * frictionMult; // 지형 마찰 배율 적용
+      const speed = Math.hypot(s.vx, s.vy);
+
+      if (speed > 0) {
+        const drop = baseDecel / subSteps;
+        const newSpeed = Math.max(0, speed - drop);
+        const ratio = newSpeed / speed;
+        s.vx *= ratio;
+        s.vy *= ratio;
+      }
+
+      // 바둑판 이탈 체크
+      if (s.x < BOARD_MIN || s.x > BOARD_MAX || s.y < BOARD_MIN || s.y > BOARD_MAX) {
+        s.alive = false;
+        s.vx = 0;
+        s.vy = 0;
+        playSound('fall');
+        updateUI();
+      }
+    }
+
+    // 돌 ↔ 돌 탄성 충돌 (질량 보존 운동량 적용)
+    for (let i = 0; i < stones.length; i++) {
+      const a = stones[i];
+      if (!a.alive) continue;
+      for (let j = i + 1; j < stones.length; j++) {
+        const b = stones[j];
+        if (!b.alive) continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const minDist = a.radius + b.radius;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < minDist * minDist && distSq > 0) {
+          const dist = Math.sqrt(distSq);
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = minDist - dist;
+
+          const totalMass = a.mass + b.mass;
+          a.x -= nx * overlap * (b.mass / totalMass);
+          a.y -= ny * overlap * (b.mass / totalMass);
+          b.x += nx * overlap * (a.mass / totalMass);
+          b.y += ny * overlap * (a.mass / totalMass);
+
+          const rvx = b.vx - a.vx;
+          const rvy = b.vy - a.vy;
+          const velAlongNormal = rvx * nx + rvy * ny;
+
+          if (velAlongNormal < 0) {
+            const restitution = 0.92;
+            const impulse = -(1 + restitution) * velAlongNormal / (1 / a.mass + 1 / b.mass);
+            const ix = impulse * nx;
+            const iy = impulse * ny;
+
+            a.vx -= ix / a.mass;
+            a.vy -= iy / a.mass;
+            b.vx += ix / b.mass;
+            b.vy += iy / b.mass;
+
+            playSound('hit', Math.min(1, Math.abs(velAlongNormal) / 14));
+          }
+        }
+      }
+    }
+
+    // 돌 ↔ 회전 장애물 충돌
+    for (const s of stones) {
+      if (!s.alive) continue;
+      for (const obs of obstacles) {
+        resolveObstacleCollision(s, obs);
+      }
+    }
+  }
+
+  for (const s of stones) {
+    if (s.alive && Math.hypot(s.vx, s.vy) > 0.06) {
+      anyMoving = true;
+    } else if (s.alive) {
+      s.vx = 0;
+      s.vy = 0;
+    }
+  }
+
+  if (isMoving && !anyMoving) {
+    isMoving = false;
+    if (!gameOver) {
+      turn = turn === 'black' ? 'white' : 'black';
+      updateUI();
+      checkAITurn();
+    }
+  }
+}
+
+function checkAITurn() {
+  const mode = document.getElementById('modeSelect').value;
+  if (mode === 'ai' && turn === 'white' && !gameOver && !isMoving) {
+    aiTimeout = setTimeout(executeAIMove, 550);
+  }
+}
+
+function executeAIMove() {
+  if (gameOver || isMoving || turn !== 'white') return;
+  const aiStones = stones.filter(s => s.alive && s.team === 'white');
+  const targets = stones.filter(s => s.alive && s.team === 'black');
+  if (aiStones.length === 0 || targets.length === 0) return;
+
+  const diff = document.getElementById('aiSelect').value;
+  let bestPair = null;
+  let bestScore = Infinity;
+
+  for (const s of aiStones) {
+    for (const t of targets) {
+      const dist = Math.hypot(t.x - s.x, t.y - s.y);
+      // 빙판 위 타겟은 더 쉽게 날아가므로 선호도 가중치 부여
+      const targetFric = getFrictionAt(t.x, t.y);
+      const score = dist * (targetFric < 0.5 ? 0.75 : targetFric > 2.0 ? 1.35 : 1.0);
+      if (score < bestScore) {
+        bestScore = score;
+        bestPair = { s, t };
+      }
+    }
+  }
+
+  const { s, t } = bestPair;
+  let angle = Math.atan2(t.y - s.y, t.x - s.x);
+  const spread = diff === 'easy' ? 0.28 : diff === 'medium' ? 0.11 : 0.025;
+  angle += (Math.random() - 0.5) * spread;
+
+  // 모래 벙커 위에서 출발할 때는 AI가 더 강하게 쏨
+  const startFric = getFrictionAt(s.x, s.y);
+  let power = diff === 'easy' ? 12 : diff === 'medium' ? 16 : 19.5;
+  if (startFric > 2.0) power = Math.min(22, power * 1.25);
+  if (startFric < 0.5) power *= 0.85;
+
+  const massFactor = 1 / Math.sqrt(s.mass);
+  s.vx = Math.cos(angle) * power * massFactor;
+  s.vy = Math.sin(angle) * power * massFactor;
+  isMoving = true;
+  playSound('shoot');
+}
+
+// 마우스/터치 조작
+function getPointerPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
+canvas.addEventListener('mousedown', onDown);
+canvas.addEventListener('touchstart', onDown, { passive: false });
+window.addEventListener('mousemove', onMove);
+window.addEventListener('touchmove', onMove, { passive: false });
+window.addEventListener('mouseup', onUp);
+window.addEventListener('touchend', onUp);
+
+function onDown(e) {
+  if (isMoving || gameOver) return;
+  const mode = document.getElementById('modeSelect').value;
+  if (mode === 'ai' && turn === 'white') return;
+
+  const pos = getPointerPos(e);
+  for (const s of stones) {
+    if (s.alive && s.team === turn) {
+      if (Math.hypot(pos.x - s.x, pos.y - s.y) <= s.radius + 8) {
+        selectedStone = s;
+        dragPos = pos;
+        if (e.cancelable) e.preventDefault();
+        break;
+      }
+    }
+  }
+}
+
+function onMove(e) {
+  if (!selectedStone) return;
+  dragPos = getPointerPos(e);
+  if (e.cancelable) e.preventDefault();
+}
+
+function onUp() {
+  if (!selectedStone || !dragPos) return;
+  const dx = selectedStone.x - dragPos.x;
+  const dy = selectedStone.y - dragPos.y;
+  const pullDist = Math.hypot(dx, dy);
+
+  if (pullDist > 10) {
+    const maxPull = 150;
+    const clamped = Math.min(pullDist, maxPull);
+    const angle = Math.atan2(dy, dx);
+    const basePower = (clamped / maxPull) * 21;
+    const massFactor = 1 / Math.sqrt(selectedStone.mass);
+
+    selectedStone.vx = Math.cos(angle) * basePower * massFactor;
+    selectedStone.vy = Math.sin(angle) * basePower * massFactor;
+    isMoving = true;
+    playSound('shoot');
+  }
+  selectedStone = null;
+  dragPos = null;
+}
+
+// 렌더링
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // 바둑판 테두리 및 나무 배경
+  ctx.fillStyle = '#3d2514';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#d4a359';
+  ctx.fillRect(BOARD_MIN, BOARD_MIN, BOARD_MAX - BOARD_MIN, BOARD_MAX - BOARD_MIN);
+
+  // 마찰 지형 렌더링
+  for (const z of frictionZones) {
+    ctx.save();
+    if (z.kind === 'ice') {
+      ctx.fillStyle = 'rgba(135, 225, 255, 0.52)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+    } else {
+      ctx.fillStyle = 'rgba(148, 92, 38, 0.58)';
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.9)';
+    }
+    ctx.lineWidth = 2;
+
+    if (z.shape === 'rect') {
+      ctx.fillRect(z.x, z.y, z.w, z.h);
+      ctx.strokeRect(z.x, z.y, z.w, z.h);
+      // 질감 디테일
+      ctx.fillStyle = z.kind === 'ice' ? 'rgba(255,255,255,0.65)' : 'rgba(69, 26, 3, 0.65)';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(z.label, z.x + z.w / 2, z.y + z.h / 2 + 4);
+    } else if (z.shape === 'circle') {
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = z.kind === 'ice' ? 'rgba(255,255,255,0.75)' : 'rgba(69, 26, 3, 0.75)';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(z.label, z.x, z.y + 4);
+    }
+    ctx.restore();
+  }
+
+  // 바둑판 격자선
+  ctx.strokeStyle = 'rgba(60, 35, 15, 0.35)';
+  ctx.lineWidth = 1;
+  const gridStep = (BOARD_MAX - BOARD_MIN) / 12;
+  for (let i = 0; i <= 12; i++) {
+    const pos = BOARD_MIN + i * gridStep;
+    ctx.beginPath();
+    ctx.moveTo(pos, BOARD_MIN);
+    ctx.lineTo(pos, BOARD_MAX);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(BOARD_MIN, pos);
+    ctx.lineTo(BOARD_MAX, pos);
+    ctx.stroke();
+  }
+
+  // 회전 장애물 그리기
+  for (const obs of obstacles) {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+    ctx.rotate(obs.angle);
+
+    ctx.fillStyle = obs.restitution > 1.0 ? '#ef476f' : '#475569';
+    ctx.fillRect(-obs.w / 2, -obs.h / 2, obs.w, obs.h);
+
+    if (showSAT) {
+      ctx.strokeStyle = '#00f5d4';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-obs.w / 2, -obs.h / 2, obs.w, obs.h);
+    }
+    ctx.restore();
+  }
+
+  // 바둑알 그리기
+  for (const s of stones) {
+    if (!s.alive) continue;
+
+    // 그림자
+    ctx.beginPath();
+    ctx.arc(s.x + 3, s.y + 4, s.radius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fill();
+
+    // 본체
+    const grad = ctx.createRadialGradient(
+      s.x - s.radius * 0.3, s.y - s.radius * 0.3, s.radius * 0.15,
+      s.x, s.y, s.radius
+    );
+    if (s.team === 'black') {
+      grad.addColorStop(0, '#555');
+      grad.addColorStop(1, '#111');
+    } else {
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(1, '#cbd5e1');
+    }
+
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 질량 구분 링 표시
+    if (s.type === 'heavy') {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else if (s.type === 'light') {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // SAT 히트박스 표시
+    if (showSAT) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = '#00f5d4';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // 조준 가이드라인 (예상 점선)
+  if (selectedStone && dragPos) {
+    const dx = selectedStone.x - dragPos.x;
+    const dy = selectedStone.y - dragPos.y;
+    const pullDist = Math.hypot(dx, dy);
+    const guideMode = document.getElementById('guideSelect').value;
+
+    // 당기는 고무줄 선
+    ctx.beginPath();
+    ctx.moveTo(selectedStone.x, selectedStone.y);
+    ctx.lineTo(dragPos.x, dragPos.y);
+    ctx.strokeStyle = '#ef476f';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    if (pullDist > 10 && guideMode !== 'off') {
+      const angle = Math.atan2(dy, dx);
+      const maxPull = 150;
+      const clamped = Math.min(pullDist, maxPull);
+      const len = guideMode === 'short' ? clamped * 1.1 : clamped * 2.4;
+
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(selectedStone.x, selectedStone.y);
+      ctx.lineTo(
+        selectedStone.x + Math.cos(angle) * len,
+        selectedStone.y + Math.sin(angle) * len
+      );
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+function loop() {
+  stepPhysics();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+initGame();
+loop();
+</script>
+</body>
+</html>
