@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>FSM Hybrid Action Game - Max Game Juice Edition</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #0d0f14;
+    color: #e2e8f0;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  .header {
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .header h1 {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: #38bdf8;
+    text-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+  }
+  .controls {
+    font-size: 13px;
+    color: #94a3b8;
+    margin-top: 6px;
+    background: #1e293b;
+    padding: 6px 16px;
+    border-radius: 20px;
+    border: 1px solid #334155;
+  }
+  .controls strong { color: #fbbf24; }
+  .canvas-wrapper {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 0 2px #334155;
+  }
+  canvas {
+    display: block;
+    background: #111827;
+  }
+  .juice-panel {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    max-width: 900px;
+  }
+  .toggle-btn {
+    background: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #475569;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .toggle-btn.active {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #38bdf8;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+  }
+  .toggle-btn span.dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #64748b;
+  }
+  .toggle-btn.active span.dot {
+    background: #fde047;
+    box-shadow: 0 0 6px #fde047;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>FSM Hybrid Action Game — MAX JUICE EDITION</h1>
+  <div class="controls">
+    <strong>← →</strong> 이동 &nbsp;|&nbsp; <strong>Z</strong> 3단 콤보 공격 (선딜/후딜/스쿼시) &nbsp;|&nbsp; <strong>X</strong> 방어 (직후 0.22초 <strong>패링</strong> / 쿨타임) &nbsp;|&nbsp; <strong>R</strong> 재시작 &nbsp;|&nbsp; <strong>M</strong> 사운드 ON/OFF
+  </div>
+</div>
+
+<div class="canvas-wrapper">
+  <canvas id="gameCanvas" width="900" height="480"></canvas>
+</div>
+
+<div class="juice-panel" id="juicePanel">
+  <button class="toggle-btn active" data-key="hitstop"><span class="dot"></span>역경직 (Hitstop)</button>
+  <button class="toggle-btn active" data-key="shake"><span class="dot"></span>화면 흔들림 & 줌</button>
+  <button class="toggle-btn active" data-key="particles"><span class="dot"></span>파티클 & 궤적 (Trail)</button>
+  <button class="toggle-btn active" data-key="flash"><span class="dot"></span>히트 플래시 & 충격파</button>
+  <button class="toggle-btn active" data-key="numbers"><span class="dot"></span>플로팅 데미지 & 콤보</button>
+  <button class="toggle-btn active" data-key="audio"><span class="dot"></span>프로시저럴 타격음</button>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. PROCEDURAL WEB AUDIO SYNTHESIZER (타격감 극대화 사운드 엔진)
+ * ============================================================================
+ */
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+  }
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+  playSwing(pitch = 1.0) {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(75 * pitch, now + 0.12);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+  playHit(heavy = false) {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    // Sub punch
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = heavy ? 'sawtooth' : 'square';
+    osc.frequency.setValueAtTime(heavy ? 160 : 120, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + (heavy ? 0.25 : 0.15));
+    gain.gain.setValueAtTime(heavy ? 0.35 : 0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.25 : 0.15));
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + (heavy ? 0.26 : 0.16));
+
+    // Noise burst
+    const bufferSize = this.ctx.sampleRate * (heavy ? 0.18 : 0.1);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = heavy ? 900 : 1400;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(heavy ? 0.3 : 0.18, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.18 : 0.1));
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(now);
+  }
+  playParry() {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const freqs = [1180, 1760, 2640];
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.03, now + 0.45);
+      gain.gain.setValueAtTime(0.18 / (idx + 1), now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.46);
+    });
+  }
+  playGuard() {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.14);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+}
+
+const sfx = new SoundFX();
+
+/**
+ * ============================================================================
+ * 2. JUICE CONFIGURATION & TWEEN UTILITIES
+ * ============================================================================
+ */
+const juiceConfig = {
+  hitstop: true,
+  shake: true,
+  particles: true,
+  flash: true,
+  numbers: true,
+  audio: true
+};
+
+document.querySelectorAll('.toggle-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.key;
+    juiceConfig[key] = !juiceConfig[key];
+    btn.classList.toggle('active', juiceConfig[key]);
+    if (key === 'audio') sfx.enabled = juiceConfig.audio;
+  });
+});
+
+const Easing = {
+  outCubic: t => 1 - Math.pow(1 - t, 3),
+  outBack: t => {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  },
+  inOutQuad: t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+};
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+/**
+ * ============================================================================
+ * 3. CAMERA & SCREEN JUICE (SHAKE, ZOOM, CHROMATIC ABERRATION, FLASH)
+ * ============================================================================
+ */
+class Camera {
+  constructor() {
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
+    this.zoom = 1.0;
+    this.targetZoom = 1.0;
+    this.focusX = 450;
+    this.flashAlpha = 0;
+    this.flashColor = '#ffffff';
+    this.chromatic = 0;
+    this.slowMoTimer = 0;
+    this.timeScale = 1.0;
+  }
+  addShake(intensity, duration) {
+    if (!juiceConfig.shake) return;
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeTime = Math.max(this.shakeTime, duration);
+  }
+  pulseZoom(amount, focusX = 450) {
+    if (!juiceConfig.shake) return;
+    this.zoom = 1.0 + amount;
+    this.focusX = focusX;
+  }
+  triggerFlash(color = '#ffffff', alpha = 0.55) {
+    if (!juiceConfig.flash) return;
+    this.flashColor = color;
+    this.flashAlpha = alpha;
+  }
+  triggerSlowMo(scale, duration) {
+    this.timeScale = scale;
+    this.slowMoTimer = duration;
+  }
+  update(dt) {
+    if (this.shakeTime > 0) {
+      this.shakeTime -= dt;
+      if (this.shakeTime <= 0) this.shakeIntensity = 0;
+    }
+    this.zoom = lerp(this.zoom, this.targetZoom, dt * 10);
+    this.flashAlpha = Math.max(0, this.flashAlpha - dt * 3.2);
+    this.chromatic = Math.max(0, this.chromatic - dt * 28);
+
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= dt;
+      if (this.slowMoTimer <= 0) this.timeScale = 1.0;
+    }
+  }
+  applyTransform(ctx, width, height) {
+    let sx = 0, sy = 0;
+    if (this.shakeTime > 0 && juiceConfig.shake) {
+      sx = (Math.random() * 2 - 1) * this.shakeIntensity;
+      sy = (Math.random() * 2 - 1) * this.shakeIntensity;
+    }
+    ctx.translate(width / 2 + sx, height / 2 + sy);
+    ctx.scale(this.zoom, this.zoom);
+    ctx.translate(-width / 2, -height / 2);
+  }
+}
+
+/**
+ * ============================================================================
+ * 4. VISUAL EFFECTS (PARTICLES, SHOCKWAVES, SLASH ARCS, FLOATING TEXT)
+ * ============================================================================
+ */
+class VFXManager {
+  constructor() {
+    this.particles = [];
+    this.shockwaves = [];
+    this.slashes = [];
+    this.texts = [];
+    this.afterimages = [];
+  }
+  spawnSparks(x, y, color, count = 16, speed = 420) {
+    if (!juiceConfig.particles) return;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.3 + Math.random() * 0.8) * speed;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 60,
+        life: 0.25 + Math.random() * 0.25,
+        maxLife: 0.5,
+        color,
+        size: 2.5 + Math.random() * 3.5,
+        gravity: 780,
+        drag: 0.94
+      });
+    }
+  }
+  spawnDust(x, y, dir, count = 6) {
+    if (!juiceConfig.particles) return;
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 20,
+        y: y - Math.random() * 6,
+        vx: -dir * (30 + Math.random() * 90) + (Math.random() - 0.5) * 40,
+        vy: -20 - Math.random() * 50,
+        life: 0.3 + Math.random() * 0.2,
+        maxLife: 0.5,
+        color: '#94a3b8',
+        size: 4 + Math.random() * 5,
+        gravity: -20,
+        drag: 0.92,
+        isDust: true
+      });
+    }
+  }
+  spawnShockwave(x, y, color = '#38bdf8', maxRadius = 110, lineWidth = 6) {
+    if (!juiceConfig.flash) return;
+    this.shockwaves.push({
+      x, y, color,
+      radius: 10,
+      maxRadius,
+      lineWidth,
+      life: 0.28,
+      maxLife: 0.28
+    });
+  }
+  spawnSlash(x, y, facing, comboStep, color = '#38bdf8') {
+    if (!juiceConfig.particles) return;
+    this.slashes.push({
+      x, y, facing, comboStep, color,
+      life: 0.16,
+      maxLife: 0.16
+    });
+  }
+  spawnText(x, y, text, color = '#fbbf24', scale = 1.0) {
+    if (!juiceConfig.numbers) return;
+    this.texts.push({
+      x: x + (Math.random() - 0.5) * 24,
+      y,
+      vy: -135,
+      text,
+      color,
+      scale,
+      life: 0.75,
+      maxLife: 0.75
+    });
+  }
+  spawnAfterimage(x, y, facing, color, pose) {
+    if (!juiceConfig.particles) return;
+    this.afterimages.push({
+      x, y, facing, color,
+      pose: { ...pose },
+      life: 0.18,
+      maxLife: 0.18
+    });
+  }
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { this.particles.splice(i, 1); continue; }
+      p.vx *= Math.pow(p.drag, dt * 60);
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y > 380 && !p.isDust) {
+        p.y = 380;
+        p.vy *= -0.45;
+      }
+    }
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const s = this.shockwaves[i];
+      s.life -= dt;
+      if (s.life <= 0) { this.shockwaves.splice(i, 1); continue; }
+      const progress = 1 - s.life / s.maxLife;
+      s.radius = lerp(12, s.maxRadius, Easing.outCubic(progress));
+    }
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      this.slashes[i].life -= dt;
+      if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+    }
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const t = this.texts[i];
+      t.life -= dt;
+      if (t.life <= 0) { this.texts.splice(i, 1); continue; }
+      t.y += t.vy * dt;
+      t.vy *= 0.92;
+    }
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].life -= dt;
+      if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+    }
+  }
+  draw(ctx) {
+    // Shockwaves
+    this.shockwaves.forEach(s => {
+      const alpha = s.life / s.maxLife;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = s.lineWidth * alpha;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Slash Arcs
+    this.slashes.forEach(sl => {
+      const alpha = sl.life / sl.maxLife;
+      ctx.save();
+      ctx.translate(sl.x, sl.y - 45);
+      ctx.scale(sl.facing, 1);
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      if (sl.comboStep === 1) {
+        ctx.arc(10, 0, 72, -Math.PI * 0.45, Math.PI * 0.35);
+      } else if (sl.comboStep === 2) {
+        ctx.arc(15, 5, 78, Math.PI * 0.4, -Math.PI * 0.4, true);
+      } else {
+        ctx.arc(20, -5, 95, -Math.PI * 0.55, Math.PI * 0.45);
+      }
+      ctx.lineWidth = 22 * alpha;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = sl.color;
+      ctx.shadowColor = sl.color;
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+
+      ctx.lineWidth = 8 * alpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Particles
+    this.particles.forEach(p => {
+      const alpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      if (p.isDust) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (1.3 - alpha * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Motion streak spark
+        ctx.translate(p.x, p.y);
+        const angle = Math.atan2(p.vy, p.vx);
+        ctx.rotate(angle);
+        const speedLen = clamp(Math.hypot(p.vx, p.vy) * 0.035, 4, 22);
+        ctx.fillRect(-speedLen / 2, -p.size / 2, speedLen, p.size);
+      }
+      ctx.restore();
+    });
+
+    // Floating Damage & Action Text
+    this.texts.forEach(t => {
+      const progress = 1 - t.life / t.maxLife;
+      const alpha = progress < 0.7 ? 1 : 1 - (progress - 0.7) / 0.3;
+      const pop = progress < 0.15 ? lerp(0.5, 1.25, progress / 0.15) : lerp(1.25, 1.0, (progress - 0.15) / 0.85);
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      ctx.font = `900 ${Math.round(20 * t.scale * pop)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#090d16';
+      ctx.fillText(t.text, t.x + 2, t.y + 2);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, t.x, t.y);
+      ctx.restore();
+    });
+  }
+}
+
+/**
+ * ============================================================================
+ * 5. SPINE-STYLE HIERARCHICAL SKELETAL RIG + TWEEN INTERPOLATION
+ * ============================================================================
+ */
+class SkeletalRig {
+  constructor(primaryColor, accentColor, weaponColor) {
+    this.primaryColor = primaryColor;
+    this.accentColor = accentColor;
+    this.weaponColor = weaponColor;
+    // Current bone angles & offsets
+    this.pose = {
+      bodyY: 0,
+      torsoAngle: 0,
+      headAngle: 0,
+      armAngle: -0.3,
+      forearmAngle: -0.4,
+      weaponAngle: 0.2,
+      legL: 0,
+      legR: 0,
+      scaleX: 1,
+      scaleY: 1,
+      shieldAlpha: 0
+    };
+    this.targetPose = { ...this.pose };
+    this.hitFlash = 0;
+  }
+
+  setTarget(newPose) {
+    Object.assign(this.targetPose, newPose);
+  }
+
+  update(dt, lerpSpeed = 18) {
+    const t = clamp(dt * lerpSpeed, 0, 1);
+    for (const k in this.pose) {
+      this.pose[k] = lerp(this.pose[k], this.targetPose[k], t);
+    }
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 7);
+  }
+
+  draw(ctx, x, y, facing, customPose = null, ghostAlpha = 1.0) {
+    const p = customPose || this.pose;
+    const isFlashing = this.hitFlash > 0 && juiceConfig.flash && ghostAlpha === 1.0;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(facing * p.scaleX, p.scaleY);
+    if (ghostAlpha < 1.0) ctx.globalAlpha = ghostAlpha;
+
+    const cPrimary = isFlashing ? '#ffffff' : this.primaryColor;
+    const cAccent = isFlashing ? '#ffffff' : this.accentColor;
+    const cWeapon = isFlashing ? '#ffffff' : this.weaponColor;
+
+    // Ground Contact Shadow
+    if (ghostAlpha === 1.0) {
+      ctx.save();
+      ctx.scale(1 / p.scaleX, 1 / p.scaleY);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 28, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Root Hip position
+    ctx.translate(0, -34 + p.bodyY);
+
+    // Back Leg
+    ctx.save();
+    ctx.rotate(p.legL);
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(-5, 0, 10, 34, 5);
+    ctx.fill();
+    ctx.restore();
+
+    // Front Leg
+    ctx.save();
+    ctx.rotate(p.legR);
+    ctx.fillStyle = cAccent;
+    ctx.beginPath();
+    ctx.roundRect(-5, 0, 11, 34, 5);
+    ctx.fill();
+    ctx.restore();
+
+    // Torso (Spine bone)
+    ctx.save();
+    ctx.rotate(p.torsoAngle);
+    ctx.fillStyle = cPrimary;
+    ctx.beginPath();
+    ctx.roundRect(-13, -38, 26, 40, 8);
+    ctx.fill();
+
+    // Scarf / Cape dynamic tail
+    ctx.fillStyle = cAccent;
+    ctx.beginPath();
+    ctx.moveTo(-10, -34);
+    ctx.lineTo(-28 - Math.sin(performance.now() * 0.01) * 5, -22);
+    ctx.lineTo(-12, -16);
+    ctx.closePath();
+    ctx.fill();
+
+    // Head bone
+    ctx.save();
+    ctx.translate(0, -42);
+    ctx.rotate(p.headAngle);
+    ctx.fillStyle = cPrimary;
+    ctx.beginPath();
+    ctx.arc(0, -8, 14, 0, Math.PI * 2);
+    ctx.fill();
+    // Glowing Visor Eye
+    ctx.fillStyle = isFlashing ? '#38bdf8' : '#fde047';
+    ctx.fillRect(4, -11, 9, 4);
+    ctx.restore();
+
+    // Shoulder -> Upper Arm -> Forearm -> Weapon Hierarchy
+    ctx.save();
+    ctx.translate(4, -30);
+    ctx.rotate(p.armAngle);
+    ctx.fillStyle = cAccent;
+    ctx.beginPath();
+    ctx.roundRect(-4, -4, 10, 22, 4);
+    ctx.fill();
+
+    // Forearm
+    ctx.translate(0, 18);
+    ctx.rotate(p.forearmAngle);
+    ctx.fillStyle = cPrimary;
+    ctx.beginPath();
+    ctx.roundRect(-4, -3, 9, 20, 4);
+    ctx.fill();
+
+    // Weapon (Sword / Blade)
+    ctx.translate(2, 16);
+    ctx.rotate(p.weaponAngle);
+    // Hilt
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(-3, -6, 6, 14);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-8, -2, 16, 4);
+    // Blade
+    ctx.fillStyle = cWeapon;
+    ctx.shadowColor = cWeapon;
+    ctx.shadowBlur = ghostAlpha === 1.0 ? 10 : 0;
+    ctx.beginPath();
+    ctx.moveTo(-4, 0);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(2, 58);
+    ctx.lineTo(0, 68);
+    ctx.lineTo(-2, 58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Guard / Parry Energy Shield
+    if (p.shieldAlpha > 0.02 && ghostAlpha === 1.0) {
+      ctx.save();
+      ctx.globalAlpha = p.shieldAlpha;
+      ctx.strokeStyle = p.shieldAlpha > 0.85 ? '#fde047' : '#38bdf8';
+      ctx.fillStyle = p.shieldAlpha > 0.85 ? 'rgba(253, 224, 71, 0.25)' : 'rgba(56, 189, 248, 0.2)';
+      ctx.lineWidth = p.shieldAlpha > 0.85 ? 5 : 3;
+      ctx.beginPath();
+      ctx.arc(16, -20, 42, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore(); // End Torso
+    ctx.restore(); // End Root
+  }
+}
+
+/**
+ * ============================================================================
+ * 6. ENTITY FSM (PLAYER & ENEMY) WITH ANTICIPATION, RECOVERY & JUICE
+ * ============================================================================
+ */
+class Fighter {
+  constructor(x, isPlayer) {
+    this.isPlayer = isPlayer;
+    this.x = x;
+    this.y = 380;
+    this.vx = 0;
+    this.facing = isPlayer ? 1 : -1;
+    this.maxHp = isPlayer ? 100 : 140;
+    this.hp = this.maxHp;
+    this.displayHp = this.maxHp; // Delayed white health bar juice
+
+    // FSM States: IDLE, RUN, WINDUP, ACTIVE, RECOVERY, GUARD, STUN, DEAD
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+    this.comboStep = 0;
+    this.comboWindow = 0;
+    this.hasHitThisSwing = false;
+
+    // Guard & Parry
+    this.guardElapsed = 0;
+    this.guardCooldown = 0;
+    this.parryWindow = 0.22;
+
+    this.rig = isPlayer
+      ? new SkeletalRig('#38bdf8', '#0284c7', '#e0f2fe')
+      : new SkeletalRig('#f43f5e', '#be123c', '#fda4af');
+
+    this.stepTimer = 0;
+    this.afterimageTimer = 0;
+  }
+
+  enterState(newState, duration = 0) {
+    this.state = newState;
+    this.stateTimer = duration;
+    if (newState === 'ACTIVE') this.hasHitThisSwing = false;
+  }
+
+  triggerAttack() {
+    if (this.guardCooldown > 0 && this.state === 'GUARD') return;
+    if (this.state === 'IDLE' || this.state === 'RUN') {
+      this.comboStep = 1;
+      this.startWindup();
+    } else if (this.state === 'RECOVERY' && this.comboWindow > 0 && this.comboStep < 3) {
+      this.comboStep++;
+      this.startWindup();
+    }
+  }
+
+  startWindup() {
+    // Anticipation (선딜) + Squash & Stretch
+    const windupTime = this.comboStep === 3 ? 0.19 : 0.13;
+    this.enterState('WINDUP', windupTime);
+    this.rig.pose.scaleX = 0.85;
+    this.rig.pose.scaleY = 1.15;
+    if (this.isPlayer) sfx.playSwing(0.9 + this.comboStep * 0.15);
+  }
+
+  startGuard() {
+    if (this.guardCooldown > 0) return;
+    if (['IDLE', 'RUN', 'RECOVERY'].includes(this.state)) {
+      this.enterState('GUARD', 999);
+      this.guardElapsed = 0;
+      this.rig.pose.scaleX = 1.15;
+      this.rig.pose.scaleY = 0.88;
+    }
+  }
+
+  releaseGuard() {
+    if (this.state === 'GUARD') {
+      this.enterState('IDLE');
+      this.guardCooldown = 0.65; // 해제 후 재사용 쿨타임
+    }
+  }
+
+  takeHit(damage, knockbackDir, attacker, isParriedCounter = false) {
+    if (this.state === 'DEAD') return { result: 'NONE' };
+
+    // Check Guard / Parry
+    if (this.state === 'GUARD' && this.facing !== knockbackDir) {
+      if (this.guardElapsed <= this.parryWindow) {
+        // PARRY SUCCESS!
+        this.guardElapsed = 0;
+        this.rig.pose.scaleX = 1.3;
+        this.rig.pose.scaleY = 0.8;
+        return { result: 'PARRY' };
+      } else {
+        // NORMAL GUARD
+        const chipDmg = Math.round(damage * 0.2);
+        this.hp = Math.max(0, this.hp - chipDmg);
+        this.vx = knockbackDir * 240;
+        this.rig.hitFlash = 0.5;
+        return { result: 'GUARD', damage: chipDmg };
+      }
+    }
+
+    // Direct Hit
+    this.hp = Math.max(0, this.hp - damage);
+    this.vx = knockbackDir * (isParriedCounter ? 460 : 320);
+    this.rig.hitFlash = 1.0;
+    this.rig.pose.scaleX = 1.28;
+    this.rig.pose.scaleY = 0.76;
+
+    if (this.hp <= 0) {
+      this.enterState('DEAD', 999);
+      this.vx = knockbackDir * 520;
+      return { result: 'KILL', damage };
+    } else {
+      this.enterState('STUN', isParriedCounter ? 0.55 : 0.32);
+      return { result: 'HIT', damage };
+    }
+  }
+
+  update(dt, input, opponent, vfx) {
+    this.displayHp = lerp(this.displayHp, this.hp, dt * 8);
+    if (this.guardCooldown > 0) this.guardCooldown = Math.max(0, this.guardCooldown - dt);
+    if (this.comboWindow > 0) this.comboWindow = Math.max(0, this.comboWindow - dt);
+
+    // Friction
+    this.vx *= Math.pow(0.0015, dt);
+    this.x += this.vx * dt;
+    this.x = clamp(this.x, 60, 840);
+
+    // Afterimage trail during fast dash/attack/knockback
+    if (Math.abs(this.vx) > 220 || this.state === 'ACTIVE') {
+      this.afterimageTimer -= dt;
+      if (this.afterimageTimer <= 0) {
+        this.afterimageTimer = 0.035;
+        vfx.spawnAfterimage(this.x, this.y, this.facing, this.rig.primaryColor, this.rig.pose);
+      }
+    }
+
+    const time = performance.now() * 0.006;
+
+    switch (this.state) {
+      case 'IDLE':
+        this.rig.setTarget({
+          bodyY: Math.sin(time) * 2.5,
+          torsoAngle: 0.06,
+          headAngle: -0.04,
+          armAngle: -0.35 + Math.sin(time) * 0.05,
+          forearmAngle: -0.5,
+          weaponAngle: -0.3,
+          legL: -0.12,
+          legR: 0.14,
+          scaleX: 1,
+          scaleY: 1,
+          shieldAlpha: 0
+        });
+        if (this.isPlayer) {
+          if (input.left || input.right) this.enterState('RUN');
+        }
+        break;
+
+      case 'RUN':
+        const dir = this.isPlayer ? (input.right ? 1 : input.left ? -1 : 0) : this.aiMoveDir;
+        if (dir === 0) {
+          this.enterState('IDLE');
+          break;
+        }
+        this.facing = dir;
+        this.x += dir * (this.isPlayer ? 270 : 195) * dt;
+        const runCycle = Math.sin(time * 2.4);
+        this.rig.setTarget({
+          bodyY: Math.abs(runCycle) * -5,
+          torsoAngle: 0.24,
+          headAngle: -0.15,
+          armAngle: -0.5 + runCycle * 0.35,
+          forearmAngle: -0.6,
+          weaponAngle: -0.5,
+          legL: runCycle * 0.65,
+          legR: -runCycle * 0.65,
+          scaleX: 1.04,
+          scaleY: 0.96,
+          shieldAlpha: 0
+        });
+        this.stepTimer -= dt;
+        if (this.stepTimer <= 0) {
+          this.stepTimer = 0.24;
+          vfx.spawnDust(this.x, this.y, dir, 3);
+        }
+        break;
+
+      case 'WINDUP':
+        // Coiling back before strike
+        this.rig.setTarget({
+          bodyY: 4,
+          torsoAngle: -0.35,
+          headAngle: 0.15,
+          armAngle: -1.45,
+          forearmAngle: -0.9,
+          weaponAngle: -0.8,
+          legL: -0.35,
+          legR: 0.3,
+          scaleX: 0.9,
+          scaleY: 1.1,
+          shieldAlpha: 0
+        });
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          // Transition to ACTIVE strike with forward lunge!
+          this.enterState('ACTIVE', 0.11);
+          this.vx = this.facing * (this.comboStep === 3 ? 420 : 280);
+          this.rig.pose.scaleX = 1.24;
+          this.rig.pose.scaleY = 0.82;
+          vfx.spawnDust(this.x, this.y, this.facing, 5);
+          vfx.spawnSlash(this.x, this.y, this.facing, this.comboStep, this.rig.weaponColor);
+        }
+        break;
+
+      case 'ACTIVE':
+        this.rig.setTarget({
+          bodyY: 2,
+          torsoAngle: 0.45,
+          headAngle: -0.2,
+          armAngle: 0.65,
+          forearmAngle: 0.15,
+          weaponAngle: 0.95,
+          legL: -0.45,
+          legR: 0.55,
+          scaleX: 1.1,
+          scaleY: 0.92,
+          shieldAlpha: 0
+        });
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          const recTime = this.comboStep === 3 ? 0.36 : 0.24;
+          this.enterState('RECOVERY', recTime);
+          this.comboWindow = 0.22;
+        }
+        break;
+
+      case 'RECOVERY':
+        this.rig.setTarget({
+          bodyY: 1,
+          torsoAngle: 0.25,
+          headAngle: -0.1,
+          armAngle: 0.35,
+          forearmAngle: -0.2,
+          weaponAngle: 0.55,
+          legL: -0.25,
+          legR: 0.3,
+          scaleX: 1,
+          scaleY: 1,
+          shieldAlpha: 0
+        });
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.comboStep = 0;
+          this.enterState('IDLE');
+        }
+        break;
+
+      case 'GUARD':
+        this.guardElapsed += dt;
+        const isParryReady = this.guardElapsed <= this.parryWindow;
+        this.rig.setTarget({
+          bodyY: 5,
+          torsoAngle: -0.12,
+          headAngle: 0.05,
+          armAngle: -0.8,
+          forearmAngle: -1.1,
+          weaponAngle: -0.2,
+          legL: -0.35,
+          legR: 0.35,
+          scaleX: 1.05,
+          scaleY: 0.94,
+          shieldAlpha: isParryReady ? 0.95 : 0.45
+        });
+        break;
+
+      case 'STUN':
+        this.rig.setTarget({
+          bodyY: 4,
+          torsoAngle: -0.48,
+          headAngle: -0.35,
+          armAngle: 0.4,
+          forearmAngle: 0.2,
+          weaponAngle: 0.4,
+          legL: 0.2,
+          legR: -0.3,
+          scaleX: 0.94,
+          scaleY: 1.06,
+          shieldAlpha: 0
+        });
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.enterState('IDLE');
+        }
+        break;
+
+      case 'DEAD':
+        this.rig.setTarget({
+          bodyY: 26,
+          torsoAngle: -1.45,
+          headAngle: -0.4,
+          armAngle: 0.8,
+          forearmAngle: 0.3,
+          weaponAngle: 1.1,
+          legL: 0.1,
+          legR: -0.1,
+          scaleX: 1.1,
+          scaleY: 0.85,
+          shieldAlpha: 0
+        });
+        break;
+    }
+
+    this.rig.update(dt, this.state === 'ACTIVE' ? 28 : 16);
+  }
+}
+
+/**
+ * ============================================================================
+ * 7. MAIN GAME LOOP, COMBAT & AI CONTROLLER
+ * ============================================================================
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let camera, vfx, player, enemy;
+let hitstopTimer = 0;
+let comboCount = 0;
+let comboResetTimer = 0;
+let aiThinkTimer = 0;
+
+const keys = { left: false, right: false };
+
+function resetGame() {
+  camera = new Camera();
+  vfx = new VFXManager();
+  player = new Fighter(260, true);
+  enemy = new Fighter(640, false);
+  enemy.aiMoveDir = 0;
+  hitstopTimer = 0;
+  comboCount = 0;
+  comboResetTimer = 0;
+  aiThinkTimer = 0.5;
+}
+
+resetGame();
+
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const code = e.code;
+  if (code === 'ArrowLeft') keys.left = true;
+  if (code === 'ArrowRight') keys.right = true;
+  if (code === 'KeyZ') player.triggerAttack();
+  if (code === 'KeyX') player.startGuard();
+  if (code === 'KeyR') resetGame();
+  if (code === 'KeyM') {
+    juiceConfig.audio = !juiceConfig.audio;
+    sfx.enabled = juiceConfig.audio;
+    document.querySelector('[data-key="audio"]').classList.toggle('active', juiceConfig.audio);
+  }
+});
+
+window.addEventListener('keyup', e => {
+  const code = e.code;
+  if (code === 'ArrowLeft') keys.left = false;
+  if (code === 'ArrowRight') keys.right = false;
+  if (code === 'KeyX') player.releaseGuard();
+});
+
+function triggerHitstop(duration) {
+  if (!juiceConfig.hitstop) return;
+  hitstopTimer = Math.max(hitstopTimer, duration);
+}
+
+function updateEnemyAI(dt) {
+  if (enemy.state === 'DEAD' || player.state === 'DEAD') {
+    enemy.aiMoveDir = 0;
+    return;
+  }
+  const dist = player.x - enemy.x;
+  const absDist = Math.abs(dist);
+
+  if (['IDLE', 'RUN'].includes(enemy.state)) {
+    enemy.facing = dist >= 0 ? 1 : -1;
+  }
+
+  aiThinkTimer -= dt;
+  if (aiThinkTimer > 0) return;
+
+  if (enemy.state === 'IDLE' || enemy.state === 'RUN') {
+    if (absDist > 115) {
+      enemy.aiMoveDir = enemy.facing;
+      enemy.enterState('RUN');
+      aiThinkTimer = 0.15;
+    } else {
+      enemy.aiMoveDir = 0;
+      const roll = Math.random();
+      if (roll < 0.65) {
+        enemy.comboStep = Math.random() < 0.35 ? 3 : 1;
+        enemy.startWindup();
+        aiThinkTimer = 0.7;
+      } else if (roll < 0.85) {
+        enemy.startGuard();
+        setTimeout(() => enemy.releaseGuard(), 450);
+        aiThinkTimer = 0.75;
+      } else {
+        enemy.enterState('IDLE');
+        aiThinkTimer = 0.35;
+      }
+    }
+  }
+}
+
+function resolveCombat() {
+  const pairs = [
+    { attacker: player, defender: enemy },
+    { attacker: enemy, defender: player }
+  ];
+
+  pairs.forEach(({ attacker, defender }) => {
+    if (attacker.state === 'ACTIVE' && !attacker.hasHitThisSwing) {
+      const reach = attacker.comboStep === 3 ? 125 : 102;
+      const hitX = attacker.x + attacker.facing * (reach * 0.65);
+      const dist = Math.abs(hitX - defender.x);
+
+      if (dist <= reach * 0.65) {
+        attacker.hasHitThisSwing = true;
+        const isHeavy = attacker.comboStep === 3;
+        const baseDmg = isHeavy ? 28 : 14;
+        const hitPointX = (attacker.x + defender.x) / 2;
+        const hitPointY = defender.y - 48;
+
+        const outcome = defender.takeHit(baseDmg, attacker.facing, attacker);
+
+        if (outcome.result === 'PARRY') {
+          // ULTIMATE PARRY JUICE!
+          sfx.playParry();
+          triggerHitstop(0.14);
+          camera.addShake(16, 0.32);
+          camera.pulseZoom(0.08, hitPointX);
+          camera.triggerFlash('#fde047', 0.65);
+          camera.triggerSlowMo(0.35, 0.35);
+          camera.chromatic = 8;
+
+          vfx.spawnSparks(hitPointX, hitPointY, '#fde047', 32, 580);
+          vfx.spawnShockwave(hitPointX, hitPointY, '#fde047', 160, 8);
+          vfx.spawnShockwave(hitPointX, hitPointY, '#ffffff', 100, 4);
+          vfx.spawnText(defender.x, defender.y - 95, 'PARRY!!', '#fde047', 1.45);
+
+          // Stagger the attacker!
+          attacker.enterState('STUN', 0.75);
+          attacker.vx = -attacker.facing * 360;
+          attacker.rig.hitFlash = 0.8;
+          if (defender.isPlayer) {
+            comboCount++;
+            comboResetTimer = 3.0;
+          }
+        } else if (outcome.result === 'GUARD') {
+          sfx.playGuard();
+          triggerHitstop(0.045);
+          camera.addShake(6, 0.15);
+          vfx.spawnSparks(hitPointX, hitPointY, '#38bdf8', 12, 300);
+          vfx.spawnShockwave(hitPointX, hitPointY, '#38bdf8', 70, 4);
+          vfx.spawnText(defender.x, defender.y - 85, `GUARD -${outcome.damage}`, '#93c5fd', 0.95);
+        } else if (outcome.result === 'HIT' || outcome.result === 'KILL') {
+          sfx.playHit(isHeavy);
+          triggerHitstop(isHeavy ? 0.095 : 0.055);
+          camera.addShake(isHeavy ? 14 : 7.5, isHeavy ? 0.26 : 0.16);
+          camera.pulseZoom(isHeavy ? 0.055 : 0.025, hitPointX);
+          if (isHeavy || outcome.result === 'KILL') {
+            camera.triggerFlash('#ffffff', 0.45);
+            camera.chromatic = 6;
+          }
+          if (outcome.result === 'KILL') {
+            camera.triggerSlowMo(0.25, 0.65);
+          }
+
+          const sparkColor = attacker.isPlayer ? '#38bdf8' : '#fb7185';
+          vfx.spawnSparks(hitPointX, hitPointY, sparkColor, isHeavy ? 26 : 15, isHeavy ? 520 : 360);
+          vfx.spawnShockwave(hitPointX, hitPointY, sparkColor, isHeavy ? 125 : 80, isHeavy ? 6 : 4);
+
+          if (attacker.isPlayer) {
+            comboCount++;
+            comboResetTimer = 3.0;
+            const bonusDmg = Math.round(outcome.damage * (1 + (comboCount - 1) * 0.1));
+            vfx.spawnText(
+              defender.x,
+              defender.y - 88,
+              isHeavy ? `CRIT ${bonusDmg}!` : `${bonusDmg}`,
+              isHeavy ? '#fde047' : '#ffffff',
+              isHeavy ? 1.3 : 1.05
+            );
+          } else {
+            comboCount = 0;
+            vfx.spawnText(defender.x, defender.y - 88, `-${outcome.damage}`, '#fb7185', 1.1);
+          }
+        }
+      }
+    }
+  });
+}
+
+function drawArena(ctx, width, height) {
+  // Deep atmospheric background gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+  bgGrad.addColorStop(0, '#090d16');
+  bgGrad.addColorStop(0.75, '#111827');
+  bgGrad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle Dojo Grid / Pillars
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+  ctx.lineWidth = 1;
+  for (let x = 60; x < width; x += 80) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 380);
+    ctx.stroke();
+  }
+
+  // Ambient spotlight
+  const spot = ctx.createRadialGradient(width / 2, 260, 40, width / 2, 260, 420);
+  spot.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
+  spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, width, height);
+
+  // Floor Platform
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 380, width, height - 380);
+
+  // Neon Floor Rim Line
+  const floorGrad = ctx.createLinearGradient(0, 380, width, 380);
+  floorGrad.addColorStop(0, '#0284c7');
+  floorGrad.addColorStop(0.5, '#38bdf8');
+  floorGrad.addColorStop(1, '#f43f5e');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 380, width, 3);
+}
+
+function drawHUD(ctx, width) {
+  // Player HP Bar (Left)
+  drawHealthBar(ctx, 36, 28, 320, 20, player.hp, player.displayHp, player.maxHp, '#38bdf8', 'PLAYER (FSM)');
+  // Enemy HP Bar (Right)
+  drawHealthBar(ctx, width - 356, 28, 320, 20, enemy.hp, enemy.displayHp, enemy.maxHp, '#f43f5e', 'DUMMY BOT');
+
+  // Guard Cooldown / Parry Ready Indicator under Player HP
+  ctx.save();
+  ctx.font = '700 12px system-ui, sans-serif';
+  if (player.guardCooldown > 0) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`GUARD COOLDOWN: ${player.guardCooldown.toFixed(2)}s`, 36, 68);
+  } else if (player.state === 'GUARD' && player.guardElapsed <= player.parryWindow) {
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('★ PARRY ACTIVE WINDOW ★', 36, 68);
+  } else {
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('PARRY READY [X]', 36, 68);
+  }
+  ctx.restore();
+
+  // Combo Counter
+  if (comboCount > 1 && juiceConfig.numbers) {
+    ctx.save();
+    const pulse = 1 + Math.sin(performance.now() * 0.02) * 0.06;
+    ctx.translate(110, 125);
+    ctx.scale(pulse, pulse);
+    ctx.font = '900 36px system-ui, sans-serif';
+    ctx.fillStyle = '#fde047';
+    ctx.shadowColor = 'rgba(253, 224, 71, 0.5)';
+    ctx.shadowBlur = 12;
+    ctx.fillText(`${comboCount} HIT!`, 0, 0);
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('COMBO CHAIN', 4, 18);
+    ctx.restore();
+  }
+
+  // Victory / Defeat Banner
+  if (player.state === 'DEAD' || enemy.state === 'DEAD') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+    ctx.fillRect(0, 180, width, 110);
+    ctx.textAlign = 'center';
+    ctx.font = '900 44px system-ui, sans-serif';
+    ctx.fillStyle = enemy.state === 'DEAD' ? '#38bdf8' : '#f43f5e';
+    ctx.fillText(enemy.state === 'DEAD' ? 'K.O. — VICTORY!' : 'DEFEATED', width / 2, 238);
+    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('R 키를 눌러 즉시 재시작', width / 2, 268);
+    ctx.restore();
+  }
+}
+
+function drawHealthBar(ctx, x, y, w, h, hp, displayHp, maxHp, color, label) {
+  ctx.save();
+  ctx.font = '800 12px system-ui, sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText(label, x, y - 7);
+
+  // Background
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.fill();
+
+  // Delayed White Damage Drain Bar
+  const dispRatio = clamp(displayHp / maxHp, 0, 1);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w * dispRatio, h, 6);
+  ctx.fill();
+
+  // Active Health Bar
+  const ratio = clamp(hp / maxHp, 0, 1);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w * ratio, h, 6);
+  ctx.fill();
+
+  // Border
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.stroke();
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+
+function gameLoop(now) {
+  const rawDt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  camera.update(rawDt);
+
+  if (comboResetTimer > 0) {
+    comboResetTimer -= rawDt;
+    if (comboResetTimer <= 0) comboCount = 0;
+  }
+
+  // Hitstop freezes entity simulation while camera shake & flashes remain alive!
+  if (hitstopTimer > 0) {
+    hitstopTimer -= rawDt;
+  } else {
+    const dt = rawDt * camera.timeScale;
+    updateEnemyAI(dt);
+    player.update(dt, keys, enemy, vfx);
+    enemy.update(dt, null, player, vfx);
+    resolveCombat();
+    vfx.update(dt);
+  }
+
+  // Render
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  camera.applyTransform(ctx, canvas.width, canvas.height);
+
+  drawArena(ctx, canvas.width, canvas.height);
+
+  // Draw Afterimages
+  vfx.afterimages.forEach(ai => {
+    const alpha = (ai.life / ai.maxLife) * 0.35;
+    const tempRig = new SkeletalRig(ai.color, ai.color, ai.color);
+    tempRig.draw(ctx, ai.x, ai.y, ai.facing, ai.pose, alpha);
+  });
+
+  // Draw Fighters
+  enemy.rig.draw(ctx, enemy.x, enemy.y, enemy.facing);
+  player.rig.draw(ctx, player.x, player.y, player.facing);
+
+  // Draw VFX
+  vfx.draw(ctx);
+
+  ctx.restore();
+
+  // Screen Flash Overlay
+  if (camera.flashAlpha > 0 && juiceConfig.flash) {
+    ctx.save();
+    ctx.fillStyle = camera.flashColor;
+    ctx.globalAlpha = camera.flashAlpha;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  drawHUD(ctx, canvas.width);
+
+  requestAnimationFrame(gameLoop);
+}
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
